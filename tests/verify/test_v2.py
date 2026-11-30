@@ -184,3 +184,47 @@ def test_flag_off_keeps_old_prompt_hash_and_is_default() -> None:
     assert isinstance(new, AnswerConfig) and new.verify_v2
     a, b = old.behaviour_dump(), new.behaviour_dump()
     assert b.pop("verify_v2") and a == b
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["nhóm 3 triệu đồng", "khoản 2 triệu đồng", "mục 2 tỷ", "mẫu 5 kg", "hạng 2 điểm", "1/3 năm"],
+)
+def test_quantity_hidden_behind_reference_word_is_detected(text: str) -> None:
+    _, v = scan_numbers_v2(_out((f"Phạt {text}.", ["S1"])), {}, ALLOWED, set())
+    assert [i.kind for i in v["p0"]] == ["chu_so"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "khoản 2 điểm a Điều 6",
+        "Điều 7 người lái xe phải chấp hành",
+        "điểm a khoản 2 Điều 6, Điều 7",
+        "Nghị định 168/2024/NĐ-CP",
+        "Phụ lục 2",
+    ],
+)
+def test_real_references_are_not_flagged(text: str) -> None:
+    assert scan_numbers_v2(_out((text, ["S1"])), {}, ALLOWED, set())[1] == {}
+
+
+@pytest.mark.parametrize("text", ["từ 03 năm đến 05 năm", "03-05 năm", "03 đến 05 năm"])
+def test_range_ends_are_not_substituted(text: str) -> None:
+    t = {"N1": _fact("N1", "3", "năm"), "N2": _fact("N2", "5", "năm")}
+    out, v = scan_numbers_v2(_out((text, ["S1"])), t, ALLOWED, set())
+    assert out.points[0].text == text and v
+
+
+def test_short_point_never_falls_back_to_source() -> None:
+    assert support("Có quy định.", "Có quy định này.") == 0.0
+
+
+def test_no_validity_filter_keeps_out_of_effect_flag(mini_store) -> None:
+    """A2: nhãn sửa được nhưng unit hết hiệu lực → giữ, gắn cờ (không coi là ``ok``)."""
+    old = date(2020, 1, 1)
+    kw = {"point": "x", "source_texts": {}, "facts": {}}
+    a2 = resolve_citation_v2("S1/D6", SRC, mini_store, old, validity_filter=False, **kw)
+    assert (a2.status, a2.valid) == ("het_hieu_luc_khong_loc", True)
+    g = resolve_citation_v2("S1/D6", SRC, mini_store, old, validity_filter=True, **kw)
+    assert not g.valid

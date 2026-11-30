@@ -41,3 +41,27 @@ Val: 454/489 ở mọi chính sách (không mất gold).
 - Quy tắc rút ra khi đọc dev và val ⇒ lạc quan trên hai tập này. Ngưỡng hỗ trợ từ vựng 0,7 chọn trên val.
 - Câu đa bước của dev được lập từ chính cạnh DAN_CHIEU/BI_XU_PHAT ⇒ thiên vị chính sách theo cạnh đồ thị.
 - `ok_cap_nguon` nới điều kiện giữ ý: đo trên val, 9% cặp (ý, nguồn khác cùng câu) cũng vượt ngưỡng.
+
+## Kế hoạch đo trên dev (ghi ngày 30/11/2026, trước khi có kết quả GPU)
+
+Ba lượt chạy cùng máy, cùng phiên, cache LLM rỗng, dùng chung `retrieve_G.jsonl` của `m14-dev`
+(75 câu dev + 40 câu ngoài phạm vi), judge `mistral-small-3.2`: `m18-dev-ctrl` (đúng G của M14),
+`m18-dev-verify2`, `m18-dev-m18` (verify2 + nguồn theo hạng seed). Chỉ một lần mỗi lượt, không chỉnh
+rồi chạy lại. So từng câu với ctrl.
+
+- **Điều kiện hợp lệ**: không bản ghi `error`, không `repair_status = error`, cùng số câu; báo số câu
+  ctrl khác `m14-dev` (nhiễu máy).
+- **Giữ verify2** nếu, so với ctrl: câu còn vi phạm số không tăng, không còn kết luận có số thiếu
+  nguồn, và số câu điểm judge giảm không quá số câu tăng + 2.
+- **Giữ thêm nguồn theo hạng seed** nếu, so với verify2: trên 32 câu đa bước, số câu điểm judge tăng
+  trừ số câu giảm ≥ 3; trên 43 câu còn lại, số giảm trừ số tăng ≤ 2; từ chối đúng câu ngoài phạm vi
+  giảm không quá 1.
+- Không đạt thì ghi nhận là không đạt. Không chạy test ở phiên này.
+
+Judge chỉ khớp người ở mức vừa phải và dev nhỏ ⇒ đây là tiêu chí chọn cấu hình, không phải kết luận
+có ý nghĩa thống kê. Câu bị bỏ hết ý trở thành từ chối nên có thể được tính là đúng ở câu ngoài phạm
+vi hoặc gold rỗng; số này báo riêng.
+
+Soát cuối trước khi chạy đã sửa thêm: "khoản 2 triệu đồng", "mẫu 5 kg", "1/3 năm" lọt qua bộ dò số
+của M12, "nhóm 3 triệu" lọt qua v2; hai đầu của một khoảng bị thay số riêng lẻ; A2 mất cờ hết hiệu lực
+khi nhãn được sửa; ý quá ngắn được trích cả nguồn.

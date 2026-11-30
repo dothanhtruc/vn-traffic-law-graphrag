@@ -45,14 +45,27 @@ MIN_SUPPORT = 0.7
 """Tỷ lệ bigram âm tiết của ý có trong nguồn. Chọn trên val (M18): giữ 86% ý trích dẫn đúng, nhận
 nhầm 9% cặp (ý, nguồn khác cùng câu hỏi)."""
 
+MIN_BIGRAMS = 4
 NODE_ONLY_UNITS = ("đồng", "điểm")
 """Tiền phạt, điểm trừ chỉ được lấy từ nút đồ thị: không tự thay từ số trong văn bản."""
 
+_QTY_AFTER = r"\s*(?:trăm|nghìn|ngàn|triệu|tỷ|tỉ)(?![\wÀ-ỹ])"
+_QTY_UNIT = (
+    rf"(?:{_QTY_AFTER}|\s*%|\s+(?:đồng|km/h|km|kg|tấn|tuổi)(?![\wÀ-ỹ])"
+    r"|\s+(?:tháng|năm|ngày)(?![\wÀ-ỹ])(?!\s+\d)|\s+điểm(?![\wÀ-ỹ])(?!\s+[a-zđ]\d?(?![\wÀ-ỹ])))"
+)
+"""Đại lượng sau số. Không tính: "khoản 2 điểm a", "Điều 5 tháng 1", "Điều 7 người lái xe"."""
 _LABEL_WORDS = r"(?:nhóm|hạng|mẫu số|mẫu|phụ lục|điều|khoản|chương|mục)"
 _LABEL_NUM_RE = re.compile(
-    rf"(?<![\wÀ-ỹ]){_LABEL_WORDS}\s+\d+(?![.,]?\d)(?!{_UNIT_RE.pattern})", re.I
+    rf"(?<![\wÀ-ỹ]){_LABEL_WORDS}\s+\d+(?![.,]?\d)(?!{_QTY_AFTER})(?!{_UNIT_RE.pattern})", re.I
 )
 _LABEL_CODE_RE = re.compile(rf"(?<![\wÀ-ỹ]){_LABEL_WORDS}\s+\{{\s*N\d+\s*\}}", re.I)
+_LABELLED_QTY_RE = re.compile(rf"(?<![\wÀ-ỹ]){_LABEL_WORDS}\s+(\d+(?:[.,]\d+)*){_QTY_UNIT}", re.I)
+"""Lỗ hổng M12: "khoản 2 triệu đồng", "mẫu 5 kg" bị hiểu là dẫn chiếu nên không bị dò."""
+_FRACTION_RE = re.compile(rf"(?<![\d/])\d+/\d+(?={_QTY_UNIT})", re.I)
+"""Lỗ hổng M12: "1/3 năm" bị hiểu là số hiệu văn bản."""
+_RANGE_BEFORE_RE = re.compile(r"(?:đến|tới|[-–])\s*$", re.I)
+_RANGE_AFTER_RE = re.compile(r"\s*(?:đến|tới|[-–])(?![\wÀ-ỹ])", re.I)
 _YEAR_TEXT_RE = re.compile(r"\bnăm\s+(\d{4})\b", re.I)
 
 
@@ -70,6 +83,9 @@ def filter_issues(
     """Bỏ vi phạm giả (nhãn phân loại, năm nguyên văn trong nguồn), thêm ``nhan_bang_ma``."""
     t = nfc(text)
     labels = [(m.start(), m.end()) for m in _LABEL_NUM_RE.finditer(t)]
+    seen = {(i.start, i.end) for i in issues}
+    hidden = [m.span(1) for m in _LABELLED_QTY_RE.finditer(t)]
+    hidden += [m.span() for m in _FRACTION_RE.finditer(t)]
     out = []
     for i in issues:
         if i.kind == "chu_so" and any(a <= i.start and i.end <= b for a, b in labels):
@@ -82,6 +98,11 @@ def filter_issues(
     out += [
         NumberIssue(kind="nhan_bang_ma", text=m.group(0), start=m.start(), end=m.end())
         for m in _LABEL_CODE_RE.finditer(t)
+    ]
+    out += [
+        NumberIssue(kind="chu_so", text=t[a:b], start=a, end=b)
+        for a, b in hidden
+        if (a, b) not in seen
     ]
     return sorted(out, key=lambda i: (i.start, i.end))
 
@@ -101,6 +122,8 @@ def substitute_numbers(
         d, u = to_decimal(i.text), _UNIT_RE.match(t, i.end)
         if d is None or u is None or u.group(1) in NODE_ONLY_UNITS:
             continue
+        if _RANGE_BEFORE_RE.search(t[: i.start]) or _RANGE_AFTER_RE.match(t, u.end()):
+            continue  # một đầu của khoảng: ghép hai số có thể tạo khoảng không có trong văn bản
         hit = [f for f in facts if f.values == [dec_str(d)] and f.unit == u.group(1)]
         if len(hit) != 1:
             continue
@@ -132,9 +155,9 @@ def _bigrams(text: str) -> set[tuple[str, str]]:
 
 
 def support(point: str, source: str) -> float:
-    """Tỷ lệ bigram âm tiết của ``point`` (bỏ mã số) có trong ``source``."""
+    """Tỷ lệ bigram âm tiết của ``point`` (bỏ mã số) có trong ``source``; ý quá ngắn → 0."""
     a = _bigrams(re.sub(r"\{\s*N\d+\s*\}", " ", point))
-    return len(a & _bigrams(source)) / len(a) if a else 0.0
+    return len(a & _bigrams(source)) / len(a) if len(a) >= MIN_BIGRAMS else 0.0
 
 
 def resolve_citation_v2(
@@ -190,8 +213,12 @@ def resolve_citation_v2(
         and all(f.source == c.sid for f in used)
     ):
         unit, status = src.unit_id, "ok_cap_nguon"
-    if unit is None or store.version_at(unit, as_of) is None:
+    if unit is None:
         return c
+    if store.version_at(unit, as_of) is None:
+        if validity_filter:
+            return c
+        status = "het_hieu_luc_khong_loc"  # A2: giữ và gắn cờ như M12
     return Citation(
         ref=ref,
         status=status,
