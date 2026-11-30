@@ -468,7 +468,9 @@ def render_numbers(text: str, table: Mapping[str, NumberFact]) -> str:
 
 # --------------------------------------------------------------------------- dò số tự do
 
-IssueKind = Literal["chu_so", "ngay", "chu_viet", "ma_so_khong_ton_tai", "khoang_ghep"]
+IssueKind = Literal[
+    "chu_so", "ngay", "chu_viet", "ma_so_khong_ton_tai", "khoang_ghep", "nhan_bang_ma"
+]
 
 
 class NumberIssue(BaseModel):

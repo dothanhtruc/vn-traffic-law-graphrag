@@ -434,6 +434,8 @@ Ba giai đoạn độc lập: `retrieve` (không gọi LLM sinh câu trả lời
 - Tất định trên cùng máy + cùng phiên bản matplotlib (chưa kiểm giữa hai máy). `report.md` chứa sha256 và số dòng của CLAUDE.md/docs ⇒ sửa các file đó thì sinh lại báo cáo. Chạy lại chỉ xoá hình ghi trong `sources.json` cũ.
 - Máy local: dùng `uv run --group report` hoặc `uv sync --inexact`; `uv sync --group report` (không `--inexact`) **gỡ** gói của nhóm khác (torch…) khỏi `.venv`, làm test torch bị skip.
 
+**Hậu kiểm v2** (M18, 30/11/2026, `verify/v2.py`, `docs/m18_verify_v2.md`): hai cờ tắt mặc định `verify_v2` và `context.extra_by_seed_rank` (tắt ⇒ `prompt_hash` và hành vi M12–M14 giữ nguyên); bật bằng `configs/dev_tuning/answer_{verify2,m18}.yaml`. Đổi quy tắc v2 ⇒ đổi chuỗi phiên bản trong `behaviour_dump`. Không tự thay số tiền/điểm từ văn bản. `scripts.verify_replay --root R --run … --config … --answer-config …` chạy lại hậu kiểm trên phản hồi đã ghi (không GPU). Chỉ bật mặc định sau khi đo trên dev có judge và người dùng duyệt.
+
 ## 11. LLM providers
 
 - Interface chung `LLMClient.generate(messages, *, json_schema=None) -> LLMResult` trong `llm/client.py` (provider ở `llm/providers/`); có `FakeClient` cấu hình được chuỗi phản hồi (ok / 429 / 500 / quota_exhausted / JSON lỗi) cho test.

@@ -66,11 +66,24 @@ from trafficlaw.verify.numbers import (
     render_numbers,
     unknown_placeholders,
 )
+from trafficlaw.verify.v2 import (
+    drop_uncited_conclusion,
+    filter_issues,
+    resolve_citation_v2,
+    strip_markers,
+    substitute_numbers,
+    years_in,
+)
 
 logger = logging.getLogger(__name__)
 
 AnswerStatus = Literal["answered", "insufficient", "out_of_scope"]
 MAX_POINTS = 8
+NO_POINT_TEXT = (
+    "Không đưa ra được câu trả lời có căn cứ: không ý nào còn lại sau khi kiểm tra trích dẫn và"
+    " con số."
+)
+"""Kết luận hiển thị khi mọi ý bị loại (``verify_v2``)."""
 
 
 # --------------------------------------------------------------------------- cấu hình
@@ -120,11 +133,18 @@ class AnswerConfig(BaseModel):
     context: ContextConfig = Field(default_factory=ContextConfig)
     numbers: NumbersConfig = Field(default_factory=NumbersConfig)
     refusal: RefusalConfig = Field(default_factory=RefusalConfig)
+    verify_v2: bool = False
+    """Hậu kiểm v2 (M18, ``verify/v2.py``). Tắt ⇒ hành vi và ``prompt_hash`` như M12–M14."""
     eval: AnswerEvalConfig = Field(default_factory=AnswerEvalConfig)
 
     def behaviour_dump(self) -> dict[str, Any]:
         """Phần cấu hình ảnh hưởng tới prompt/kết quả (vào ``prompt_hash``)."""
-        return self.model_dump(exclude={"eval"})
+        d: dict[str, Any] = self.model_dump(exclude={"eval", "verify_v2"})
+        if not self.context.extra_by_seed_rank:
+            del d["context"]["extra_by_seed_rank"]
+        if self.verify_v2:
+            d["verify_v2"] = "2026-11-30"  # đổi quy tắc v2 ⇒ đổi chuỗi này
+        return d
 
 
 def load_answer_config(path: str | Path) -> AnswerConfig:
@@ -545,6 +565,54 @@ def scan_numbers(
     return res
 
 
+def _sids(p: PointOut) -> set[str]:
+    return {s.strip().strip("[]").partition("/")[0].strip() for s in p.sources}
+
+
+def scan_numbers_v2(
+    out: AnswerOut, table: dict[str, NumberFact], allowed: AllowedNumbers, years: set[int]
+) -> tuple[AnswerOut, dict[str, list[NumberIssue]]]:
+    """Bỏ ``⟦⟧``, đổi số nguyên văn thành mã, rồi dò vi phạm. Trả bản mới, không sửa ``out``."""
+
+    def scan(text: str) -> list[NumberIssue]:
+        iss = (
+            find_unverified_numbers(text, allowed)
+            + unknown_placeholders(text, table)
+            + range_join_issues(text, table)
+        )
+        return filter_issues(text, iss, years)
+
+    viol: dict[str, list[NumberIssue]] = {}
+
+    def fix(where: str, text: str, sids: set[str]) -> tuple[str, list[str]]:
+        text = strip_markers(text)
+        text, added = substitute_numbers(text, scan(text), table.values(), sids)
+        if iss := scan(text):
+            viol[where] = iss
+        return text, added
+
+    points = []
+    for i, p in enumerate(out.points):
+        text, added = fix(f"p{i}", p.text, _sids(p))
+        nums = list(dict.fromkeys([*p.numbers, *added]))[:12]
+        points.append(p.model_copy(update={"text": text, "numbers": nums}))
+    concl, _ = fix("conclusion", out.conclusion, {s for p in out.points for s in _sids(p)})
+    return out.model_copy(update={"points": points, "conclusion": concl}), viol
+
+
+def keep_clean_parts(
+    first: AnswerOut, viol: dict[str, list[NumberIssue]], repaired: AnswerOut
+) -> AnswerOut:
+    """Lượt sửa chỉ được đổi phần có vi phạm: phần sạch giữ bản đầu (khi số ý không đổi)."""
+    if len(first.points) != len(repaired.points):
+        return repaired
+    return AnswerOut(
+        status=first.status,
+        points=[repaired.points[i] if f"p{i}" in viol else p for i, p in enumerate(first.points)],
+        conclusion=repaired.conclusion if "conclusion" in viol else first.conclusion,
+    )
+
+
 def _n(viol: dict[str, list[NumberIssue]]) -> int:
     return sum(len(v) for v in viol.values())
 
@@ -693,7 +761,12 @@ def answer(
     assert isinstance(out, AnswerOut)
     tmap = {f.id: f for f in prep.table}
     report = VerifyReport(numbers_verifiable=True, n_points_raw=len(out.points))
-    viol = scan_numbers(out, tmap, prep.allowed)
+    v2 = ctx.cfg.verify_v2
+    years = years_in([s.text for s in prep.sources]) if v2 else set()
+    if v2:
+        out, viol = scan_numbers_v2(out, tmap, prep.allowed, years)
+    else:
+        viol = scan_numbers(out, tmap, prep.allowed)
     report.n_violations_before = _n(viol)
     repair_text: str | None = None
     repair_output: Any = None
@@ -721,11 +794,18 @@ def answer(
         out2 = _parse(AnswerOut, res2) if res2.status == "ok" else None
         if isinstance(out2, AnswerOut):
             repair_output = res2.parsed
-            out = out2
+            if v2:
+                out = keep_clean_parts(out, viol, out2)
+                out, viol = scan_numbers_v2(out, tmap, prep.allowed, years)
+            else:
+                out = out2
+                viol = scan_numbers(out, tmap, prep.allowed)
             report.n_points_raw = len(out.points)
-            viol = scan_numbers(out, tmap, prep.allowed)
         report.n_violations_after_repair = _n(viol)
     points, conclusion = _verify_rag(out, viol, tmap, prep, ctx, report)
+    if v2 and out.status == "answered" and not points:
+        out = out.model_copy(update={"status": "insufficient"})
+        conclusion = NO_POINT_TEXT
     used = list(dict.fromkeys(n for p in points for n in p.numbers))
     numbers = [
         NumberUse(
@@ -780,6 +860,7 @@ def _verify_rag(
         if f.unit_id and f.kind != "van_ban":
             facts_by_sid.setdefault(f.source, set()).add(f.unit_id)
     cites_by_sid = {s.sid: s.citable(facts_by_sid.get(s.sid, set())) for s in prep.sources}
+    texts_by_sid = {s.sid: s.text for s in prep.sources}
     points: list[PointResult] = []
     for i, p in enumerate(out.points):
         where = f"p{i}"
@@ -797,9 +878,21 @@ def _verify_rag(
             continue
         cites = []
         for ref in p.sources:
-            c = resolve_citation(
-                ref, cites_by_sid, ctx.store, prep.as_of, validity_filter=prep.validity_filter
-            )
+            if ctx.cfg.verify_v2:
+                c = resolve_citation_v2(
+                    ref,
+                    cites_by_sid,
+                    ctx.store,
+                    prep.as_of,
+                    validity_filter=prep.validity_filter,
+                    point=raw,
+                    source_texts=texts_by_sid,
+                    facts=tmap,
+                )
+            else:
+                c = resolve_citation(
+                    ref, cites_by_sid, ctx.store, prep.as_of, validity_filter=prep.validity_filter
+                )
             cites.append(c)
             report.n_citations += 1
             if c.valid:
@@ -853,6 +946,9 @@ def _verify_rag(
             report.issues.append(
                 VerifyIssue(code="so_khong_thuoc_nguon_trich", where="conclusion", detail=n)
             )
+    if ctx.cfg.verify_v2:
+        concl, nd = drop_uncited_conclusion(concl, tmap, cited)
+        report.dropped_sentences += nd
     if out.status == "answered" and not points:
         report.issues.append(VerifyIssue(code="khong_con_y_nao", where="answer"))
     report.n_points_kept = len(points)
