@@ -1,0 +1,3 @@
+# Giao diện demo (M15), cùng phiên bản với nhóm uv `demo`. Máy thuê/local dùng uv (uv.lock); file này
+# cho môi trường chỉ có pip (vd HF Space). Không torch training, không peft.
+gradio==6.32.0

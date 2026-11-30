@@ -61,7 +61,8 @@ src/trafficlaw/
   eval/             # metrics, runners, judge, stats; extraction_gold, extraction_metrics (M8); qa_schema, qa_validate, qa_plan, qa_generate, qa_subsets, textsim (M9)
   train/            # hard_negatives, embedding, reranker
   utils/            # ids, dates, jsonl (append + resume), seed, logging
-app/                # Gradio app (app.py, requirements.txt riêng); demo chạy trên máy GPU thuê khi cần
+  demo/             # M15: config, view, provision, graph_view, warnings, render, service (thuần), env (I/O)
+app/                # M15: Gradio app (app.py, requirements.txt riêng); demo chạy trên máy GPU thuê khi cần
 experiments/        # M17: LLM QLoRA (chạy trên máy GPU thuê bằng `gpu.sh run`)
 scripts/            # entrypoint CLI mỏng gọi vào src/; gpu/ (bash: điều khiển máy GPU thuê qua SSH)
 tests/              # pytest; tests/fixtures/ chứa trích đoạn văn bản thật, nhỏ
@@ -136,7 +137,8 @@ uv run python -m scripts.eval score [--judge [--workers 16]] [--no-judge]     # 
 uv run python -m scripts.eval judge-check                           # M13: phiếu 40 câu kiểm định judge
 uv run python -m scripts.eval regression [--write-baseline]         # M13: Recall@5 G trên regression_100 (thủ công)
 uv run --group report python -m scripts.report [--run-id m14-test] [--strict] [--no-figures]   # M16: reports/<run_id>/ (không GPU, LLM, mạng)
-uv run python app/app.py                                            # demo: chạy trên máy GPU thuê (gpu.sh run demo, §12)
+scripts/gpu/demo_up.sh [--bench]                                    # M15: máy thuê trắng → vLLM shared + Gradio (hoặc đo câu mẫu, ghi bản phát lại)
+uv run --group demo python app/app.py --replay | --fake              # M15 local: phát lại câu mẫu | giao diện với model giả
 ```
 
 Nếu một script chưa tồn tại, tạo nó theo đúng tên trên thay vì đặt tên khác.
@@ -481,11 +483,20 @@ Ba giai đoạn độc lập: `retrieve` (không gọi LLM sinh câu trả lời
 
 ## 12. Demo (`app/`)
 
-- Demo **theo yêu cầu** trên máy GPU thuê (quyết định 09/11/2026): `gpu.sh serve <model chính>` + `gpu.sh run demo -- uv run python app/app.py` + `tunnel.sh --demo`, mở `http://127.0.0.1:7860` ở máy local, xong thì `gpu.sh stop` + tắt máy. Giữ tương thích HF Space ZeroGPU (tuỳ chọn): encode câu hỏi/rerank trong hàm `@spaces.GPU`, decorator no-op khi không có package `spaces`.
+- Demo **theo yêu cầu** trên máy GPU thuê (quyết định 09/11/2026): `demo_up.sh` + `tunnel.sh --demo`, mở `http://127.0.0.1:7860` ở máy local, xong thì `gpu.sh stop` + tắt máy (kịch bản: `docs/m15_demo.md`). Giữ tương thích HF Space ZeroGPU (tuỳ chọn): encode câu hỏi/rerank trong hàm `@spaces.GPU`, decorator no-op khi không có package `spaces`.
 - UI: chat, trích dẫn bấm được để xem nguyên văn đúng phiên bản, bảng nguồn (điều khoản, điểm, trạng thái hiệu lực, văn bản sửa đổi nếu có), đồ thị con, ô "Áp dụng tại ngày", câu hỏi mẫu, nút đánh giá, ghi chú "dữ liệu cập nhật đến 03/11/2026", lưu ý "thông tin tham khảo, không thay thế tư vấn pháp lý", nhắc không nhập thông tin cá nhân.
-- Hiển thị model đang trả lời (served_model + revision); cache câu trả lời theo câu hỏi đã chuẩn hoá: `pipeline.runner.answer_cached` + `AnswerCache` (M12; khoá gồm as_of, cấu hình, model_id, prompt_hash, data_version).
+- Hiển thị model đang trả lời (served_model + revision); cache câu trả lời: `pipeline.runner.answer_cached` + `AnswerCache` (M12, sửa ở M15 — bên dưới).
 - Một tiến trình demo chạy cả LLM + embedder + reranker trên cùng GPU ⇒ `gpu.sh serve qwen3-14b-awq-shared` (`gpu_memory_utilization` 0,70, `max_model_len` 8192; đo M12: đỉnh 19.379 MiB ≤ 22 GB) và `AnswerContext(budget_profile="shared")` (ngân sách nguồn 4.000 token) — `prompt_hash` khác hồ sơ đánh giá (16k, 6.000 token). Thử một câu: `scripts.answer --question … --gpu --profile shared`.
 - `app/requirements.txt` tối giản (không torch training, không peft).
+
+**Quy ước demo** (M15, `src/trafficlaw/demo/`, `app/app.py`, `configs/demo.yaml`, `scripts/gpu/demo_up.sh`; người dùng chốt 30/11/2026; `docs/m15_demo.md`):
+- Chỉ là lớp giao diện: không đổi prompt, truy hồi, verify, τ. UI chỉ có **G**, tuỳ chọn so sánh **B0** ở khung riêng dán nhãn "không có nguồn, con số chưa kiểm chứng" (ngoại lệ duy nhất được hiện văn bản LLM chưa kiểm). Không bao giờ hiện `llm_text`/`llm_output`; kết luận không còn ý có nguồn → ẩn. Không nêu số đo trên giao diện (người dùng 30/11/2026), giữ câu cảnh báo "CÓ THỂ SAI".
+- `answer_cached`: `as_of = None` truyền nguyên xuống truy hồi (ngày trong câu hỏi có tác dụng); B0 nhận ngày G đã quyết; "hôm nay" theo giờ Việt Nam, đặt lại cho `AnswerContext` **và** `Analyzer` trong lock của truy hồi; khoá = câu hỏi chuẩn hoá + ngày (`auto@<hôm nay>` khi trống) + `cache_fingerprint` (LLM, prompt, dữ liệu, truy hồi, embedding/reranker revision). Lỗi, `format_error`, analyzer LLM lỗi → không cache.
+- Riêng tư: câu hỏi của người xem chỉ ở bộ nhớ (client LLM tắt cache, analyzer `MemoryAnalysisStore`, cache vector/rerank ở thư mục tạm, log không chứa câu hỏi); đĩa chỉ có câu **mẫu** (`data/demo/answer_cache.jsonl`) và câu được bấm đánh giá (`feedback.jsonl`). Thêm chỗ ghi đĩa mới phải giữ quy tắc này.
+- `--replay`: chỉ câu mẫu đúng ngày, fingerprint trùng hiện hành, nhãn "Phát lại từ bản ghi ngày …"; không thì từ chối. Cảnh báo Khoản lỗi thời đọc từ `amendment_todo.csv` (`stale_reasons`, `stale_doc_reasons`), so theo trùng/tổ tiên/con cháu và ngày.
+- Đồ thị con: SVG tĩnh, mọi cạnh lấy từ `GraphStore` lọc `as_of`; provenance của truy hồi chỉ để chọn nút lân cận. Mọi HTML đi qua `render.esc`. Gradio chỉ nghe 127.0.0.1, `share=False`, `blocked_paths` = gốc repo, không endpoint công khai, font hệ thống.
+- Câu mẫu: người dùng duyệt trước khi chạy, không lấy từ test (`tests/demo` chặn cosine ≥ 0,6), không thay theo kết quả; ghi kết quả mọi câu trong docs.
+- **Kết quả 30/11/2026** (phiên GPU 12, cổng 20161): máy trắng → hết bench 941 s; VRAM đỉnh bench 19.363 MiB; p50 7,9 s / p95 18,5 s. **Hạn chế demo (M15)**: trong 10 câu mẫu chỉ 2 câu đúng phần chính (đa bước, ngoài phạm vi), các câu còn lại sai, thiếu, chung chung hoặc từ chối nhầm (Claude đối chiếu, người dùng chưa xác nhận từng câu); trên dev, 50 câu có đủ gold trong ngữ cảnh chỉ 25 câu được judge chấm đúng hoàn toàn ⇒ nút thắt là bước sinh; câu đời thường còn vướng rerank; hồ sơ shared chưa đo trên test; τ chưa hiệu chỉnh lại cho reranker fine-tune.
 
 ## 13. Kiểm thử
 
