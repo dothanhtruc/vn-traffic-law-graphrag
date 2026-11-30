@@ -306,12 +306,13 @@ def test_resume_and_demo_cache(acfg, rctx, mini_store, mini_catalog, tmp_path) -
     assert st3.n_skipped == 2 and st3.n_written == 0 and fake.n_calls == n + 1
     # cache demo
     cache = AnswerCache(tmp_path / "demo.jsonl")
-    r1, hit1 = answer_cached("  Xe gắn máy LÀ gì? ", D, "G", actx, cache)
+    r1, ret1, hit1 = answer_cached("  Xe gắn máy LÀ gì? ", D, "G", actx, cache)
     calls = fake.n_calls
-    r2, hit2 = answer_cached(
+    r2, ret2, hit2 = answer_cached(
         "xe gắn máy là gì?", D, "G", actx, AnswerCache(tmp_path / "demo.jsonl")
     )
     assert not hit1 and hit2 and fake.n_calls == calls and r2 == r1
+    assert ret1 is not None and ret2 == ret1
 
 
 def test_dan_chieu_extra_outgoing_only(acfg, rctx, mini_store, mini_catalog) -> None:
