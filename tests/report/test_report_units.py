@@ -248,7 +248,10 @@ def test_every_metric_has_exactly_one_unit() -> None:
 def test_mean_metric_not_scaled_to_percent() -> None:
     """B0 ``trich_bia`` = 0,552 trích dẫn/câu từng bị in thành 55,2."""
     d = {"n": 500, "mean": 0.552, "ci": [0.442, 0.666]}
-    for m in sections.MEAN_METRICS:
+    # Chốt tay theo định nghĩa trong eval/answer_metrics.py (số đếm) và judge (điểm).
+    expected = {"judge_diem", "vp_truoc", "vp_sau", "cau_bo", "trich_bia", "so_tu_do"}
+    assert expected == sections.MEAN_METRICS
+    for m in sorted(expected):
         assert sections.val(d, m) == "0,55 (0,44…0,67) [500]"
     assert sections.val(d, "so_du") == "55,2 (44,2…66,6) [500]"
     with pytest.raises(ValueError):
