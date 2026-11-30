@@ -15,7 +15,6 @@ llm_max_retries: 1
 cache: data/demo/answer_cache.jsonl      # chỉ câu mẫu (chế độ --replay)
 feedback: data/demo/feedback.jsonl       # chỉ khi người xem bấm đánh giá
 runs: data/demo/runs.jsonl               # --bench
-eval_summary: results/m14-test/summary.json   # số ở dòng lưu ý; thiếu file → lưu ý không kèm số
 
 # Dòng của amendment_todo.csv nghĩa là text của unit chưa cập nhật ⇒ cảnh báo khi câu trả lời trích nó.
 stale_reasons: [ngoai_danh_muc, nhan_khong_khop]

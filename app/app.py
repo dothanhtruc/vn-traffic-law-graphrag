@@ -61,22 +61,10 @@ except ImportError:
         return fn
 
 
-def accuracy_note(cfg: DemoConfig, root: Path) -> str:
-    """Số đo lấy từ ``results/`` (không gõ tay); thiếu file → không nêu số."""
-    p = root / cfg.eval_summary
-    base = "Câu trả lời do mô hình sinh ra và CÓ THỂ SAI kể cả khi trích dẫn hợp lệ."
-    try:
-        m = json.loads(p.read_text(encoding="utf-8"))["configs"][cfg.config]["metrics"]
-        j = m["judge_dung"]
-        pct = f"{100 * j['mean']:.1f}".replace(".", ",")
-        same = cfg.budget_profile == "default"
-        tail = "" if same else "; bản demo dùng ngữ cảnh ngắn hơn lúc đo, chưa được đo riêng"
-        return f"{base} Trên tập test, LLM judge chấm đúng hoàn toàn {pct}% (n = {j['n']}{tail})."
-    except (OSError, KeyError, TypeError, ValueError):
-        return base
+NOTE = "Câu trả lời do mô hình sinh ra và CÓ THỂ SAI kể cả khi trích dẫn hợp lệ."
 
 
-def header_html(cfg: DemoConfig, mode: str, root: Path) -> str:
+def header_html(cfg: DemoConfig, mode: str) -> str:
     banner = {
         "fake": "DỮ LIỆU VÀ MÔ HÌNH GIẢ — chỉ để xem giao diện, nội dung không có giá trị.",
         "replay": "CHẾ ĐỘ PHÁT LẠI — chỉ có câu hỏi mẫu đã ghi; không có mô hình nào đang chạy.",
@@ -90,14 +78,14 @@ def header_html(cfg: DemoConfig, mode: str, root: Path) -> str:
     return (
         f"{b}<h2>Hỏi đáp Luật Giao thông đường bộ Việt Nam — Graph RAG</h2>"
         f'<div class="tl-warn">⚠️ Thông tin tham khảo, không thay thế tư vấn pháp lý. '
-        f"{esc(accuracy_note(cfg, root))}</div>"
+        f"{esc(NOTE)}</div>"
         f"<div>Dữ liệu cập nhật đến <b>{esc(vn_date(cfg.data_cutoff))}</b>. Mỗi câu hỏi độc lập, hệ"
         " thống không nhớ các câu trước. <b>Không nhập thông tin cá nhân.</b>"
         f" {esc(save)}</div>"
     )
 
 
-def build_app(svc: DemoService, mode: str, root: Path = REPO_ROOT) -> gr.Blocks:
+def build_app(svc: DemoService, mode: str) -> gr.Blocks:
     cfg = svc.cfg
 
     @gpu_task
@@ -133,7 +121,7 @@ def build_app(svc: DemoService, mode: str, root: Path = REPO_ROOT) -> gr.Blocks:
         return fn
 
     with gr.Blocks(title="Hỏi đáp Luật Giao thông — Graph RAG", analytics_enabled=False) as app:
-        gr.HTML(header_html(cfg, mode, root))
+        gr.HTML(header_html(cfg, mode))
         history = gr.State([])
         view_state = gr.State(None)
         with gr.Row():

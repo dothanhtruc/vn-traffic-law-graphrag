@@ -23,18 +23,18 @@ def app_mod():
 
 
 @pytest.mark.parametrize("mode", ["live", "replay", "fake"])
-def test_build_blocks(app_mod, make, mode, tmp_path) -> None:
+def test_build_blocks(app_mod, make, mode) -> None:
     import gradio as gr
 
-    app = app_mod.build_app(make(), mode, tmp_path)
+    app = app_mod.build_app(make(), mode)
     assert isinstance(app, gr.Blocks) and app.analytics_enabled is False
     conf = app.get_config_file()
     # không mở endpoint API nào cho bên ngoài
     assert all(d.get("api_visibility") != "public" for d in conf["dependencies"])
 
 
-def test_asks_share_one_worker(app_mod, make, tmp_path) -> None:
-    app = app_mod.build_app(make(), "live", tmp_path)
+def test_asks_share_one_worker(app_mod, make) -> None:
+    app = app_mod.build_app(make(), "live")
     fns = [f for f in app.fns.values() if f.concurrency_id == "ask"]
     assert len(fns) == 2 and {f.concurrency_limit for f in fns} == {1}
 
@@ -47,15 +47,12 @@ def test_launch_is_local_only(app_mod, dcfg) -> None:
     assert "googleapis" not in css
 
 
-def test_header_states_limits_and_reads_numbers_from_results(app_mod, dcfg, tmp_path) -> None:
-    h = app_mod.header_html(dcfg, "live", tmp_path)
-    assert "03/11/2026" in h and "không thay thế tư vấn pháp lý" in h
-    assert "thông tin cá nhân" in h and "%" not in h  # thiếu file kết quả → không nêu số
-    p = tmp_path / dcfg.eval_summary
-    p.parent.mkdir(parents=True)
-    m = {"metrics": {"judge_dung": {"mean": 0.123, "n": 77}}}
-    p.write_text(json.dumps({"configs": {"G": m}}), "utf-8")
-    h = app_mod.header_html(dcfg, "live", tmp_path)
-    assert "12,3%" in h and "n = 77" in h
-    assert "GIẢ" in app_mod.header_html(dcfg, "fake", tmp_path)
-    assert "PHÁT LẠI" in app_mod.header_html(dcfg, "replay", tmp_path)
+def test_header_states_limits(app_mod, dcfg) -> None:
+    for mode in ("live", "replay", "fake"):
+        h = app_mod.header_html(dcfg, mode)
+        assert "03/11/2026" in h and "không thay thế tư vấn pháp lý" in h
+        assert "CÓ THỂ SAI" in h and "thông tin cá nhân" in h
+        # người dùng quyết định 30/11/2026: không nêu số đo trên giao diện
+        assert "%" not in h and "judge" not in h
+    assert "GIẢ" in app_mod.header_html(dcfg, "fake")
+    assert "PHÁT LẠI" in app_mod.header_html(dcfg, "replay")

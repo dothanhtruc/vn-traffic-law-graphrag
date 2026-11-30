@@ -33,7 +33,6 @@ PUSH=(
     data/graph/{nodes,edges_struct,edges_legal,nodes_semantic,edges_semantic}.jsonl
     data/index/{chunks.jsonl,manifest.json,bm25,faiss/aiteamvn-vi-emb-ft}
     data/processed/{unit_versions.jsonl,units_added.jsonl,amendment_todo.csv}
-    results/m14-test/summary.json
 )
 for f in "${PUSH[@]}"; do [[ -e "$f" ]] || { echo "thiếu $f ở local" >&2; exit 1; }; done
 

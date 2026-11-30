@@ -40,7 +40,6 @@ class DemoConfig(BaseModel):
     cache: str = "data/demo/answer_cache.jsonl"
     feedback: str = "data/demo/feedback.jsonl"
     runs: str = "data/demo/runs.jsonl"
-    eval_summary: str = "results/m14-test/summary.json"
     stale_reasons: list[str]
     """Mã trong ``amendment_todo.csv`` nghĩa là text của unit không còn cập nhật."""
     stale_doc_reasons: list[str] = Field(default_factory=list)
