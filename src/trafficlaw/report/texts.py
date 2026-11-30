@@ -187,12 +187,13 @@ TEXT: dict[str, str] = {
     "test_intro": (
         "Run `{run_id}`. So sánh {base} với từng cấu hình trên **cùng tập câu cả hai đã có giá"
         " trị**; đúng/sai → McNemar chính xác, liên tục → Wilcoxon (Pratt); Holm trong từng chỉ"
-        " số. *Có ý nghĩa* = p Holm < {alpha}."
+        " số. *Có ý nghĩa* = p Holm < {alpha}; chỉ số liên tục còn phải đạt kiểm định hoán vị."
     ),
     "test_limits_intro": "Hạn chế ghi trong kết quả của run (nguyên văn `summary.json`):",
     "coverage_intro": "Độ phủ (`error` không tính là sai; `format_error` tính là sai):",
     "concl_intro": (
-        "**Kết luận sinh từ kiểm định** (p Holm < {alpha}; chỉ số truy hồi và câu trả lời theo"
+        "**Kết luận sinh từ kiểm định** (p Holm < {alpha}, chỉ số liên tục đòi cả Wilcoxon và hoán"
+        " vị; chỉ số truy hồi và câu trả lời theo"
         " `configs/report.yaml`):"
     ),
     "concl_line": "- {base} vs {other} ({desc}) — *truy hồi*: {ret}. *Câu trả lời*: {ans}.",
@@ -235,6 +236,42 @@ TEXT: dict[str, str] = {
         "So sánh chi tiết: hiệu = TB({base}) − TB(khác), kèm CI bootstrap ghép cặp; McNemar: b ="
         " {base} đúng/khác sai, c = ngược lại."
     ),
+    "phu_thuoc": "phụ thuộc phép kiểm",
+    "seg_fragile": "**phụ thuộc phép kiểm** (Wilcoxon và hoán vị không đồng thuận) ở {names}",
+    "perm_intro": (
+        "**Độ vững theo phép kiểm.** Với chỉ số liên tục, *có ý nghĩa* đòi cả Wilcoxon và kiểm định"
+        " hoán vị đảo dấu trên hiệu trung bình ({n} lần, seed {seed_}) cùng có p sau Holm"
+        " < {alpha}."
+        " Quy tắc áp cho mọi cấu hình, được thêm **sau** khi đã thấy kết quả test. Wilcoxon nhạy"
+        " với nhiều hiệu nhỏ cùng dấu dù hiệu trung bình gần không."
+    ),
+    "judge_top5_intro": (
+        "**Judge đúng hoàn toàn theo top-5** (câu có gold được judge chấm; *đủ* = mọi gold trong"
+        " top-5). Bảng mô tả: mỗi cấu hình chia nhóm theo top-5 của chính nó, nên hai cột (và các"
+        " dòng trong cùng cột) là các tập câu khác nhau; không suy ra nhân quả. Judge có thể chấm"
+        " sai, xem phần kiểm định judge và chấm tay."
+    ),
+    "mde_intro": (
+        "**Chênh lệch nhỏ nhất phát hiện được** cho judge đúng hoàn toàn ({base} so với từng cấu"
+        " hình; công suất {power}%, hai phía, ngưỡng {alpha} chưa hiệu chỉnh Holm, xấp xỉ chuẩn từ"
+        " số cặp bất đồng quan sát được). *Không có ý nghĩa* với hiệu nhỏ hơn mức này **không** có"
+        " nghĩa là hai cấu hình bằng nhau."
+    ),
+    "source_diff_intro": (
+        "**Hiệu của {base} theo nguồn gốc câu test** (ghép cặp, CI bootstrap; không kiểm định,"
+        " không hiệu chỉnh bội):"
+    ),
+    "h_n_hon": "Câu {base} hơn",
+    "h_n_kem": "Câu {base} kém",
+    "h_p_perm": "p hoán vị",
+    "h_p_perm_holm": "p hoán vị (Holm)",
+    "h_top5_du": "Top-5 đủ gold",
+    "h_top5_thieu": "Top-5 thiếu gold",
+    "h_discord": "Cặp bất đồng",
+    "h_diff_only": "Hiệu (điểm)",
+    "h_mde": "Phát hiện được từ (điểm)",
+    "h_source_kind": "Nguồn câu",
+    "h_ci_diff": "CI của hiệu",
     "khong_y_nghia": "không có ý nghĩa",
     "g_hon": "G hơn",
     "g_kem": "G kém",
@@ -261,6 +298,31 @@ TEXT: dict[str, str] = {
         "Kiểm định judge: Claude chấm độc lập theo cùng rubric, người dùng xác nhận; nhãn của câu"
         " trả lời đã đổi bị bỏ ({n_stale} câu)."
     ),
+    "human_missing": (
+        "**Chấm tay: chưa thực hiện** (chưa có `human_check/summary.json` của run này). Độ đúng câu"
+        " trả lời ở chương trước dựa hoàn toàn vào judge và đáp án tham chiếu chưa được người kiểm."
+    ),
+    "human_intro": (
+        "**Chấm tay**: {k} người chấm độc lập, mẫu {n} câu của G (phân tầng theo loại câu, không"
+        " nhìn điểm judge). Mỗi câu chấm theo nguyên văn văn bản trước khi thấy đáp án, rồi đánh"
+        " giá đáp án tham chiếu, rồi chấm theo đáp án (cùng thang với judge). Nhãn bất đồng không"
+        " gộp."
+    ),
+    "human_one": "Mới có **một** người chấm: chưa đo được đồng thuận giữa người với người.",
+    "human_vs_judge": "{g} – judge",
+    "human_vs_judge_llm": "{g} – judge (chỉ câu LLM chấm)",
+    "human_pair_ref": "{pair}, theo đáp án",
+    "human_pair_src": "{pair}, theo văn bản",
+    "h_grader": "Người chấm",
+    "h_by_text": "Đúng theo văn bản",
+    "h_unscorable": "Không đủ căn cứ",
+    "h_by_ref": "Đúng theo đáp án",
+    "h_judge_same": "Judge, cùng câu",
+    "h_ref_ok": "Đáp án đúng",
+    "h_ref_bad": "Đáp án sai",
+    "h_ref_unsure": "Đáp án không chắc",
+    "h_compare": "So",
+    "h_kappa_ci": "κ (CI)",
     "judge_check_missing": "Kiểm định judge chưa có (trạng thái `{status}`).",
     # ---------------------------------------------------------------- M14
     "hn_intro": (

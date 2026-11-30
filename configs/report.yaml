@@ -10,6 +10,11 @@ config_order: [G, A1, A2, A3, B3, B2, B1, B0]
 compare_metrics: [r@5, mrr@10, judge_dung, judge_diem, so_du, trich_gold, phien_ban_dung, tu_choi_dung]
 retrieval_metrics: [r@5, mrr@10]       # chỉ số "truy hồi" khi viết kết luận
 answer_metrics: [judge_dung, judge_diem, so_du, trich_gold, phien_ban_dung]   # chỉ số "câu trả lời"
+perm_n: 20000               # kiểm định hoán vị đảo dấu (độ vững của Wilcoxon)
+perm_seed: 42
+mde_power: 0.8              # công suất cho "chênh lệch nhỏ nhất phát hiện được"
+source_metrics: [r@5, judge_dung, so_du]   # hiệu G − X theo nguồn câu test
+source_compare: [A3, B3]
 breakdown_configs: [G, A3, B3]
 figure_dpi: 150
 
@@ -64,6 +69,15 @@ sources:
   summary:         {path: "results/{run_id}/summary.json", kind: json, module: M14, release: m14-finetune-v1}
   variance_summary: {path: "results/{variance_run}/summary.json", kind: json, module: M13, release: m13-eval-v2}
   dev_summary:     {path: "results/{dev_run}/summary.json", kind: json, module: M14, release: m14-finetune-v1}
+  scores_G: {path: "results/{run_id}/scores_G.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
+  scores_A1: {path: "results/{run_id}/scores_A1.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
+  scores_A2: {path: "results/{run_id}/scores_A2.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
+  scores_A3: {path: "results/{run_id}/scores_A3.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
+  scores_B3: {path: "results/{run_id}/scores_B3.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
+  scores_B2: {path: "results/{run_id}/scores_B2.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
+  scores_B1: {path: "results/{run_id}/scores_B1.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
+  scores_B0: {path: "results/{run_id}/scores_B0.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
+  human_check:     {path: "results/{run_id}/human_check/summary.json", kind: json, module: M16}
   hard_negatives:  {path: data/train/hard_negatives_summary.json, kind: json, module: M14, release: m14-finetune-v1}
   emb_selection:   {path: data/train/embedding_selection.json, kind: json, module: M14, release: m14-finetune-v1}
   rerank_selection: {path: data/train/reranker_selection.json, kind: json, module: M14, release: m14-finetune-v1}

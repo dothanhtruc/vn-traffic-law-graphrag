@@ -228,6 +228,12 @@ class SourceStore:
         rec = self._rec(sid)
         return {k: wrap(rows[i], f"[{key}={k}]", rec) for k, i in sorted(latest.items())}
 
+    def records(self, sid: str) -> list[dict[str, Any]]:
+        """JSONL đọc cả file (điểm từng câu); ghi một dấu "mọi dòng" thay vì từng ô."""
+        data = self._load(sid)
+        self._rec(sid).add("(mọi dòng)")
+        return list(data)
+
     def rows(self, sid: str) -> TrackedList:
         return wrap(self._load(sid), "", self._rec(sid))
 
