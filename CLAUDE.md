@@ -66,6 +66,7 @@ experiments/        # M17: LLM QLoRA (chạy trên máy GPU thuê bằng `gpu.sh
 scripts/            # entrypoint CLI mỏng gọi vào src/; gpu/ (bash: điều khiển máy GPU thuê qua SSH)
 tests/              # pytest; tests/fixtures/ chứa trích đoạn văn bản thật, nhỏ
 results/            # output đánh giá theo run_id
+reports/            # M16: báo cáo sinh tự động <run_id>/{report.md, sources.json, figures/}
 ```
 
 ## 5. Lệnh thường dùng
@@ -134,7 +135,7 @@ uv run python -m scripts.eval generate [--workers 16] [--configs G,B3] [--no-var
 uv run python -m scripts.eval score [--judge [--workers 16]] [--no-judge]     # chỉ số + summary; --judge cần server judge
 uv run python -m scripts.eval judge-check                           # M13: phiếu 40 câu kiểm định judge
 uv run python -m scripts.eval regression [--write-baseline]         # M13: Recall@5 G trên regression_100 (thủ công)
-uv run python -m scripts.report --run-id <run_id>                   # M16
+uv run --group report python -m scripts.report [--run-id m14-test] [--strict] [--no-figures]   # M16: reports/<run_id>/ (không GPU, LLM, mạng)
 uv run python app/app.py                                            # demo: chạy trên máy GPU thuê (gpu.sh run demo, §12)
 ```
 
@@ -422,6 +423,16 @@ Ba giai đoạn độc lập: `retrieve` (không gọi LLM sinh câu trả lời
 - Công cụ: `SystemSpec.expand` (bảng expand riêng cho một cấu hình, `None` = bảng chung); `EvalConfig.oos` (câu `ngoai_pham_vi` bổ sung không qua validator test — `dev_out_of_scope.jsonl`), `EvalConfig.answer_config` (biến thể `answer.yaml`, mỗi biến thể một `run_id`, chép `retrieve_G.jsonl` từ `m13c-dev`); `scripts.eval compare-runs --base [nhãn=]run:cfg --others … [--types da_buoc,muc_phat+tru_diem] [--out f.md]` (ghép cặp theo câu, p thô). Biến thể truy hồi `XG_*` trong `retrieval.yaml` chỉ dùng trên dev.
 - **Chỉ số từ chối sửa** (áp cả số test đã báo): câu gold rỗng (câu "trước mốc" của cặp `theo_thoi_diem`) thuộc nhóm "nên từ chối" — `refusal_stats.precision` tính cả nhóm này (`precision_oos` = cách cũ), `tu_choi_sai` chỉ trên câu có gold, `tu_choi_gold_rong` riêng; `tu_choi_dung` = `None` cho câu gold rỗng; `scores_*.jsonl` có trường `gold_rong`. `m13-test-v2` chấm lại ở local: G precision 43,0 → 64,6%, từ chối nhầm câu có gold 6,3% (28/446), B3 69,9% / 4,9%.
 - **Kết quả** (phiên GPU 10, cổng 20161, ~45 phút ≈ 13.000 VND): không đổi cấu hình nào. Expand đưa gold đa bước vào pool (100% vs A1 97,9%) nhưng top-5/ngữ cảnh như A1 (68,8%) — reranker xếp thấp, analyzer không gán `da_buoc` cho câu đa bước nào ⇒ chunk đồ thị bổ sung không dùng; biến thể hậu kiểm `ctx_all` (bổ sung mọi loại câu) tăng gold trong ngữ cảnh 68,8 → 75,0% nhưng judge không đổi. Từ chối nhầm câu có gold trên dev 3,0%; `refusal_v2`, `no_tau` không hơn. Prompt sửa số v2 không kém M12 trên dev ⇒ giữ v2. Hướng cải tiến (chưa làm): phân loại câu đa bước, rerank có tính liên kết đồ thị. Artifact ở GitHub Release `m13c-dev-v1`.
+
+**Quy ước báo cáo** (M16, `src/trafficlaw/report/`: `sources.py`, `fmt.py`, `texts.py`, `tables.py`, `sections.py`, `limitations.py`, `figures.py`, `build.py`; `scripts/report.py`; `configs/report.yaml`; người dùng chốt 22/11/2026: Markdown + PNG, mọi module, regression G giữ thủ công):
+- Chỉ **đọc** file kết quả có sẵn; thống kê lấy từ `summary.json` (M13), không tính lại. `SourceStore`/`Tracked` ghi sha256 và từng trường đã đọc → `sources.json`. Nguồn thiếu → chương ghi "thiếu nguồn"; thiếu trường → `SourceSchemaError` → "lỗi đọc nguồn"; lỗi khác (bug code) **làm script dừng**. `--strict`: mã 1 nếu thiếu nguồn, hash lệch hoặc có lỗi chương.
+- **Đơn vị**: mỗi chỉ số phải nằm trong đúng một tập `MEAN_METRICS` (thập phân) / `RATE_METRICS` (phần trăm); chưa khai báo → lỗi; tỷ lệ ngoài [0, 1] → lỗi.
+- **Kiểm hash trên file hiện có**: test, subsets, train, val, `data_version`, 5 file đồ thị (`graph_data_hash`), file ứng viên trích xuất = ứng viên được chấm = file ngữ nghĩa đã nạp, `chunks.jsonl`, run dao động/dev/baseline.
+- **Văn bản mẫu không có chữ số đứng riêng** (test quét `texts.py`, `sections.py`, `build.py`; số dính chữ như `B1`, `r@5` được phép). Ngoại lệ viết trong code: `CI_LEVEL` (test khớp phân vị của `eval/stats.py`), ngưỡng hiển thị `<0,001`, nhãn chỉ số của `eval/report.py`.
+- Kết luận sinh từ p Holm (`alpha`); chỉ số không đo ở một cấu hình ghi "không đo", không gộp vào "không khác biệt".
+- **Chương giới hạn**: trích nguyên văn theo `limitations`; `limitations.uncovered` + test bắt mọi chữ in hoa đầu dòng loại này trong CLAUDE.md và `docs/m10`–`m14` phải được trích hoặc nằm trong `limitations_excluded` (có lý do) ⇒ thêm đoạn mới thì phải cập nhật `configs/report.yaml`.
+- Tất định trên cùng máy + cùng phiên bản matplotlib (chưa kiểm giữa hai máy). `report.md` chứa sha256 và số dòng của CLAUDE.md/docs ⇒ sửa các file đó thì sinh lại báo cáo. Chạy lại chỉ xoá hình ghi trong `sources.json` cũ.
+- Máy local: dùng `uv run --group report` hoặc `uv sync --inexact`; `uv sync --group report` (không `--inexact`) **gỡ** gói của nhóm khác (torch…) khỏi `.venv`, làm test torch bị skip.
 
 ## 11. LLM providers
 
