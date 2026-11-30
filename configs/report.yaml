@@ -43,6 +43,17 @@ sources:
   validate_test:   {path: data/processed/qa/validate_test.json, kind: json, module: M9}
   train_manifest:  {path: data/qa/train_manifest.json, kind: json, module: M9}
   subsets:         {path: data/qa/subsets.json, kind: json, module: M9}
+  train:           {path: data/qa/train.jsonl, kind: hash, module: M9}
+  val:             {path: data/qa/val.jsonl, kind: hash, module: M9}
+  chunks:          {path: data/index/chunks.jsonl, kind: hash, module: M10, release: m10-index-v1}
+  cand_nodes:      {path: data/processed/extraction/candidates_nodes.jsonl, kind: hash, module: M8, release: m08-extract-v1}
+  cand_edges:      {path: data/processed/extraction/candidates_edges.jsonl, kind: hash, module: M8, release: m08-extract-v1}
+  graph_nodes_sem: {path: data/graph/nodes_semantic.jsonl, kind: hash, module: M8, release: m08-extract-v1}
+  graph_edges_sem: {path: data/graph/edges_semantic.jsonl, kind: hash, module: M8, release: m08-extract-v1}
+  doc_m10:         {path: docs/m10_model_selection.md, kind: text, module: M10}
+  doc_m11:         {path: docs/m11_retrieval_eval.md, kind: text, module: M11}
+  doc_m12:         {path: docs/m12_answer_dev.md, kind: text, module: M12}
+  doc_m13:         {path: docs/m13_eval.md, kind: text, module: M13}
   test:            {path: data/qa/test.jsonl, kind: hash, module: M9}
   unit_versions:   {path: data/processed/unit_versions.jsonl, kind: hash, module: M4}
   units_added:     {path: data/processed/units_added.jsonl, kind: hash, module: M4}
@@ -69,6 +80,39 @@ sources:
 #  - `section`: lấy mọi gạch đầu dòng của mục Markdown có đúng tiêu đề đó.
 # Không tìm thấy ⇒ báo cáo ghi "không tìm thấy" (nguồn đã đổi, phải cập nhật danh sách này).
 limitations:
+  - {module: M14, title: Fine-tune (CLAUDE.md), source: claude_md,
+     start: "Hạn chế: val sinh cùng cách với train", end: "không đo lại."}
+  - {module: M3, title: Lỗi dữ liệu nguồn, source: claude_md,
+     start: "Vấn đề dữ liệu đã biết (M3 báo, không sửa)"}
+  - {module: M4, title: Thay thế một phần TT35, source: claude_md,
+     start: "Thay thế một phần không ghi rõ điều khoản"}
+  - {module: M4, title: Văn bản sửa đổi ngoài danh mục, source: claude_md,
+     start: "**Văn bản sửa đổi ngoài danh mục**"}
+  - {module: M4, title: Phụ lục và Mẫu, source: claude_md,
+     start: "Văn bản sửa chính văn bản sửa đổi (ND236"}
+  - {module: M5, title: Dẫn chiếu, source: claude_md,
+     start: "Vấn đề đã biết: TT35 ghi số La Mã sai"}
+  - {module: M9, title: Nháp câu test do LLM viết, source: claude_md,
+     start: "**Hạn chế phải nêu trong đồ án**: câu test có nháp do LLM viết"}
+  - {module: M9, title: "Nhập tự động nháp (giai đoạn đầu, số câu sau đó đã đổi)",
+     source: claude_md, start: "**Hạn chế phải nêu trong đồ án**: 273 câu test",
+     end: "chưa đủ 500 câu và hạn mức."}
+  - {module: M10, title: Tập đo, source: doc_m10, start: "Tập đo: val"}
+  - {module: M11, title: Truy hồi (docs), source: doc_m11, start: "**Hạn chế**: câu val/train"}
+  - {module: M12, title: Tập ngoài phạm vi và τ, source: doc_m12,
+     start: "Hạn chế: 40 câu dev", end: "sẽ đo ở M13.", multiline: true}
+  - {module: M12, title: Tái lập, source: doc_m12, section: "## Ghi chú tái lập / hạn chế"}
+  - {module: M13, title: "Run v1 (lịch sử, không còn chính thức)", source: claude_md,
+     start: "**Hạn chế phải nêu**: không câu test nào do người viết; judge κ"}
+  - {module: M13, title: Đánh giá test, source: doc_m13, section: "## Hạn chế cần đọc trước"}
+  - {module: M13, title: Bản sửa v2 (docs), source: doc_m13,
+     start: "**Hạn chế của bản sửa (phải nêu)**"}
+  - {module: M13, title: Kiểm định judge, source: doc_m13,
+     start: "Hạn chế: 160 đáp án tham chiếu"}
+  - {module: M13, title: Kiểm định judge trên v2, source: doc_m13,
+     start: "**Kiểm định judge trên v2**"}
+  - {module: M13, title: Graph expand và từ chối trên dev, source: claude_md,
+     start: "không đổi cấu hình nào. Expand đưa gold", end: "liên kết đồ thị."}
   - {module: M8, title: Trích xuất thực thể, source: claude_md,
      start: "**Hạn chế phải nêu trong đồ án**: regex, hậu kiểm"}
   - {module: M9, title: Tập test, source: claude_md,
@@ -89,3 +133,10 @@ limitations:
   - {module: M14, title: Fine-tune, source: doc_m14, section: "## 6. Hạn chế phải nêu"}
   - {module: LLM, title: Model tự host, source: claude_md,
      start: "Hạn chế ghi trong đồ án: model mở"}
+
+# Mọi chữ "Hạn chế" (ngoài tiêu đề) trong các file này phải nằm trong một đoạn trích ở trên hoặc
+# trong danh sách loại; thiếu ⇒ ghi vào báo cáo + section_errors (--strict thất bại).
+limitation_docs: [claude_md, doc_m10, doc_m11, doc_m12, doc_m13, doc_m13c, doc_m14]
+limitations_excluded:
+  - {source: claude_md, start: "Hạn chế đã chấp nhận: ai có file key",
+     reason: "bảo mật SSH của máy thuê, không ảnh hưởng số liệu"}

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from trafficlaw.eval.report import LABELS
+from trafficlaw.graph.store import LOADER_VERSION
 from trafficlaw.registry.loader import parse_registry
 from trafficlaw.report import limitations as lim
 from trafficlaw.report.fmt import (
@@ -26,12 +27,35 @@ from trafficlaw.report.fmt import (
     vn_pct,
     vn_signed_pct,
 )
-from trafficlaw.report.sources import MissingSourceError, SourceStore, plain
+from trafficlaw.report.sources import (
+    MissingSourceError,
+    SourceSchemaError,
+    SourceStore,
+    plain,
+)
 from trafficlaw.report.tables import md_table
 from trafficlaw.report.texts import t
 
-SCALE_DEC = ("judge_diem", "vp_truoc", "vp_sau", "cau_bo")
-"""Chỉ số là trung bình (không phải tỷ lệ) — hiển thị số thập phân, không nhân phần trăm."""
+MEAN_METRICS = frozenset(("judge_diem", "vp_truoc", "vp_sau", "cau_bo", "trich_bia", "so_tu_do"))
+"""Trung bình theo câu (số đếm hoặc điểm) — hiển thị thập phân, không nhân phần trăm."""
+
+RATE_METRICS = frozenset(
+    (
+        "judge_dung", "tu_choi_dung", "so_du", "so_recall", "trich_gold", "trich_p", "trich_r",
+        "hieu_luc_trich", "hieu_luc_nguon", "phien_ban_dung", "r@1", "r@5", "r@10", "r@20",
+        "mrr@10", "ndcg@10", "db_top5", "db_ngu_canh", "db_trich", "db_du",
+    )
+)  # fmt: skip
+"""Tỷ lệ hoặc điểm trong đoạn đơn vị — hiển thị phần trăm."""
+
+
+def is_mean(m: str) -> bool:
+    """Đơn vị của chỉ số; chỉ số chưa khai báo → lỗi (không đoán đơn vị)."""
+    if m in MEAN_METRICS:
+        return True
+    if m in RATE_METRICS:
+        return False
+    raise ValueError(f"chỉ số {m!r} chưa khai báo đơn vị (MEAN_METRICS / RATE_METRICS)")
 
 
 @dataclass
@@ -76,7 +100,9 @@ def val(d: Mapping[str, Any] | None, m: str, *, ci: bool = True, n: bool = True)
     """Ô một chỉ số của ``describe``: ``84,3 (81,4…87,3) [446]``."""
     if not d:
         return DASH
-    dec = m in SCALE_DEC
+    dec = is_mean(m)
+    if not dec and not 0.0 <= d["mean"] <= 1.0:
+        raise ValueError(f"chỉ số tỷ lệ {m!r} có giá trị ngoài đoạn đơn vị: {d['mean']}")
     s = vn_dec(d["mean"], 2) if dec else vn_pct(d["mean"])
     if ci and d.get("ci"):
         s += f" ({vn_ci_dec(d['ci']) if dec else vn_ci_pct(d['ci'])})"
@@ -86,7 +112,7 @@ def val(d: Mapping[str, Any] | None, m: str, *, ci: bool = True, n: bool = True)
 
 
 def diff_str(m: str, d: Mapping[str, Any]) -> str:
-    if m in SCALE_DEC:
+    if is_mean(m):
         sign = "+" if d["diff"] >= 0 else "−"
         return f"{sign}{vn_dec(abs(d['diff']), 2)} ({vn_ci_dec(d['diff_ci'])})"
     return f"{vn_signed_pct(d['diff'])} ({vn_ci_pct(d['diff_ci'])})"
@@ -115,6 +141,29 @@ def current_data_version(st: SourceStore) -> str:
     for sid in ("registry", "unit_versions", "units_added"):
         h.update(st.path(sid).name.encode())
         h.update(st.sha256(sid).encode())
+    return h.hexdigest()
+
+
+def current_candidates_sha256(st: SourceStore) -> str:
+    """Như ``graph.extract_pipeline.candidates_sha256``, băm file ứng viên hiện có."""
+    return hashlib.sha256((st.sha256("cand_nodes") + st.sha256("cand_edges")).encode()).hexdigest()
+
+
+GRAPH_SOURCES = (
+    "graph_nodes",
+    "graph_edges_struct",
+    "graph_edges_legal",
+    "graph_nodes_sem",
+    "graph_edges_sem",
+)
+
+
+def current_graph_hash(st: SourceStore) -> str:
+    """Như ``graph.store.data_hash`` (đủ file ngữ nghĩa), băm file đồ thị hiện có."""
+    h = hashlib.sha256(LOADER_VERSION.encode())
+    for sid in GRAPH_SOURCES:
+        h.update(st.path(sid).name.encode())
+        h.update(bytes.fromhex(st.sha256(sid)))
     return h.hexdigest()
 
 
@@ -187,6 +236,19 @@ def sec_overview(ctx: Ctx) -> str:
             st.last("extraction")["candidates_sha256"],
             st.get("extraction_eval")["candidates_sha256"],
         ),
+        check_row(
+            t("chk_candidates_files"),
+            st.get("extraction_eval")["candidates_sha256"],
+            current_candidates_sha256(st),
+        ),
+        check_row(t("chk_sem_nodes"), st.sha256("cand_nodes"), st.sha256("graph_nodes_sem")),
+        check_row(t("chk_sem_edges"), st.sha256("cand_edges"), st.sha256("graph_edges_sem")),
+        check_row(t("chk_graph_files"), s["graph_data_hash"], current_graph_hash(st)),
+        check_row(t("chk_catalog"), s["catalog_sha256"], st.sha256("chunks")),
+        check_row(
+            t("chk_train_file"), st.get("train_manifest")["train_sha256"], st.sha256("train")
+        ),
+        check_row(t("chk_val_file"), st.get("train_manifest")["val_sha256"], st.sha256("val")),
         check_row(t("chk_variance"), s["test_sha256"], st.get("variance_summary")["test_sha256"]),
         check_row(t("chk_dev_dv"), s["data_version"], st.get("dev_summary")["data_version"]),
         check_row(t("chk_baseline"), s["graph_data_hash"], st.get("baseline_g")["graph_data_hash"]),
@@ -622,11 +684,13 @@ TEST_ANS_METRICS = (
 TEST_EXTRA_METRICS = (
     "db_top5",
     "db_ngu_canh",
+    "db_trich",
     "db_du",
     "vp_truoc",
     "vp_sau",
     "cau_bo",
     "trich_bia",
+    "so_tu_do",
     "hieu_luc_trich",
 )
 
@@ -672,8 +736,10 @@ def _verdict_phrase(
     b, w, n = sig_lists(comp, metrics, alpha)
     if not (b or w or n):
         return t("seg_na")
+    missing = [m for m in metrics if m not in comp]
+    tail = t("seg_not_measured", names=_names(missing)) if missing else ""
     if not (b or w):
-        return t("seg_all_none")
+        return t("seg_none", names=_names(n)) + tail
     segs = []
     if b:
         segs.append(t("seg_better", base=base, names=_names(b)))
@@ -681,7 +747,7 @@ def _verdict_phrase(
         segs.append(t("seg_worse", base=base, names=_names(w)))
     if n:
         segs.append(t("seg_none", names=_names(n)))
-    return "; ".join(segs)
+    return "; ".join(segs) + tail
 
 
 def sec_test(ctx: Ctx) -> str:
@@ -786,7 +852,7 @@ def sec_test(ctx: Ctx) -> str:
         ctx.figure(
             "test_answer",
             "grouped_bars",
-            t("fig_test_answer"),
+            t("cap_test_answer"),
             groups=names,
             series=[
                 {
@@ -849,8 +915,8 @@ def sec_test(ctx: Ctx) -> str:
                 if d["test"] == "mcnemar_exact"
                 else f"z={vn_dec(d['z'], 2)}"
             )
-            mb = vn_dec(d["mean_base"], 2) if m in SCALE_DEC else vn_pct(d["mean_base"])
-            mo = vn_dec(d["mean_other"], 2) if m in SCALE_DEC else vn_pct(d["mean_other"])
+            mb = vn_dec(d["mean_base"], 2) if is_mean(m) else vn_pct(d["mean_base"])
+            mo = vn_dec(d["mean_other"], 2) if is_mean(m) else vn_pct(d["mean_other"])
             rows.append(
                 [
                     c,
@@ -1124,7 +1190,7 @@ def sec_m14(ctx: Ctx) -> str:
         ctx.figure(
             "m14_val_steps",
             "step_lines",
-            t("fig_m14_steps"),
+            t("cap_m14_steps"),
             panels=[
                 {
                     "title": t("embedder"),
@@ -1161,8 +1227,8 @@ def sec_m14(ctx: Ctx) -> str:
     for c in dcomp:
         for m in dcomp[c]:
             d = dcomp[c][m]
-            mb = vn_dec(d["mean_base"], 2) if m in SCALE_DEC else vn_pct(d["mean_base"])
-            mo = vn_dec(d["mean_other"], 2) if m in SCALE_DEC else vn_pct(d["mean_other"])
+            mb = vn_dec(d["mean_base"], 2) if is_mean(m) else vn_pct(d["mean_base"])
+            mo = vn_dec(d["mean_other"], 2) if is_mean(m) else vn_pct(d["mean_other"])
             drows.append(
                 [
                     str(c),
@@ -1226,14 +1292,34 @@ def sec_limitations(ctx: Ctx) -> str:
             except MissingSourceError:
                 texts[sid] = ""
             paths[sid] = st.specs[sid].path
+    docs = list(ctx.cfg["limitation_docs"])
+    for sid in docs:
+        if sid not in texts:
+            try:
+                texts[sid] = st.text(sid)
+            except MissingSourceError:
+                texts[sid] = ""
+            paths[sid] = st.specs[sid].path
+    items = lim.collect(specs, texts, paths)
     parts = [t("limits_intro")]
-    for li in lim.collect(specs, texts, paths):
+    for li in items:
         where = f"{li.source}:{li.line}" if li.line else li.source
         head = f"**{li.module} — {li.title}** (`{where}`)"
         if li.status != "ok":
+            if li.source not in st.missing.values():
+                ctx.errors.append(f"han_che: {li.title}: {li.status}")
             parts.append(head + " — " + t("lim_" + li.status))
             continue
         parts.append(head + "\n\n" + "\n".join(f"> - {x}" for x in li.items))
+    excluded = list(ctx.cfg["limitations_excluded"])
+    have = {k: texts[k] for k in docs if k not in st.missing}
+    for where in lim.uncovered(have, paths, items, [x for x in excluded if x["source"] in have]):
+        ctx.errors.append(f"han_che: chưa trích: {where}")
+        parts.append(t("lim_uncovered", where=where))
+    parts += [
+        t("lim_excluded_intro"),
+        "\n".join(f"- `{paths[x['source']]}`: “{x['start']}…” — {x['reason']}" for x in excluded),
+    ]
     return "\n\n".join(parts)
 
 
@@ -1302,11 +1388,11 @@ def build_sections(ctx: Ctx) -> list[Section]:
         except MissingSourceError as e:
             del ctx.figures[n_fig:]
             body = t("missing_section", source=e.source_id, path=e.path)
-        except (KeyError, IndexError, TypeError) as e:
-            # Nguồn có nhưng thiếu trường/sai schema: báo rõ, không tự điền.
+        except SourceSchemaError as e:
+            # Chỉ lỗi truy cập trường của file nguồn; bug code khác làm script dừng.
             del ctx.figures[n_fig:]
-            ctx.errors.append(f"{sid}: {type(e).__name__} {e}")
-            body = t("schema_error", error=f"{type(e).__name__}: {e}")
+            ctx.errors.append(f"{sid}: {e}")
+            body = t("schema_error", error=str(e))
         out.append(Section(sid, t(title_key), body))
     out.append(Section("nguon", t("sec_sources"), sec_sources(ctx)))
     return out

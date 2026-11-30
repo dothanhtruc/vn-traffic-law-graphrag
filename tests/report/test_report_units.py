@@ -11,8 +11,14 @@ import pytest
 
 from trafficlaw.eval.qa_subsets import data_version
 from trafficlaw.report import fmt, sections, texts
-from trafficlaw.report.limitations import collect, extract_section, extract_span
-from trafficlaw.report.sources import MissingSourceError, SourceStore, parse_specs, plain
+from trafficlaw.report.limitations import collect, extract_section, extract_span, uncovered
+from trafficlaw.report.sources import (
+    MissingSourceError,
+    SourceSchemaError,
+    SourceStore,
+    parse_specs,
+    plain,
+)
 from trafficlaw.report.tables import md_table
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "trafficlaw" / "report"
@@ -225,3 +231,103 @@ def test_collect_reports_not_found() -> None:
     assert [x.status for x in out] == ["ok", "ok", "khong_tim_thay"]
     assert out[0].items == ("Hạn chế: một hai.",) and out[0].source == "docs/x.md"
     assert out[1].line == 5 and len(out[1].items) == 2
+
+
+# ------------------------------------------------------------------ hồi quy lỗi đã gặp
+
+
+def test_every_metric_has_exactly_one_unit() -> None:
+    from trafficlaw.eval.report import ALL_METRICS
+
+    assert not sections.MEAN_METRICS & sections.RATE_METRICS
+    assert set(ALL_METRICS) <= sections.MEAN_METRICS | sections.RATE_METRICS
+    with pytest.raises(ValueError):
+        sections.is_mean("chi_so_moi")
+
+
+def test_mean_metric_not_scaled_to_percent() -> None:
+    """B0 ``trich_bia`` = 0,552 trích dẫn/câu từng bị in thành 55,2."""
+    d = {"n": 500, "mean": 0.552, "ci": [0.442, 0.666]}
+    for m in sections.MEAN_METRICS:
+        assert sections.val(d, m) == "0,55 (0,44…0,67) [500]"
+    assert sections.val(d, "so_du") == "55,2 (44,2…66,6) [500]"
+    with pytest.raises(ValueError):
+        sections.val({"n": 1, "mean": 1.5}, "so_du")
+
+
+def test_hash_formulas_match_pipeline_and_detect_change(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from trafficlaw.graph.extract_pipeline import candidates_sha256
+    from trafficlaw.graph.store import data_hash, graph_files
+
+    names = ["nodes", "edges_struct", "edges_legal", "nodes_semantic", "edges_semantic"]
+    files = {f"g/{n}.jsonl": f"{n}\n" for n in names} | {"c/n.jsonl": "n\n", "c/e.jsonl": "e\n"}
+    specs = {
+        sid: {"path": f"g/{n}.jsonl", "kind": "hash"}
+        for sid, n in zip(sections.GRAPH_SOURCES, names, strict=True)
+    } | {
+        "cand_nodes": {"path": "c/n.jsonl", "kind": "hash"},
+        "cand_edges": {"path": "c/e.jsonl", "kind": "hash"},
+    }
+    st = _store(tmp_path, files, specs)
+    assert graph_files(tmp_path / "g") == [f"{n}.jsonl" for n in names]
+    assert sections.current_graph_hash(st) == data_hash(tmp_path / "g")
+    paths = SimpleNamespace(cand_nodes=tmp_path / "c/n.jsonl", cand_edges=tmp_path / "c/e.jsonl")
+    assert sections.current_candidates_sha256(st) == candidates_sha256(paths)  # type: ignore[arg-type]
+    before = sections.current_graph_hash(st)
+    st2 = _store(tmp_path, files | {"g/nodes_semantic.jsonl": "khác\n"}, specs)
+    assert sections.current_graph_hash(st2) != before
+
+
+def test_only_source_access_errors_are_schema_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    st = _store(tmp_path, {"s.json": '{"a": [1]}'}, {"s": {"path": "s.json", "kind": "json"}})
+    with pytest.raises(SourceSchemaError, match="thiếu trường b"):
+        st.get("s")["b"]
+    with pytest.raises(SourceSchemaError, match="thiếu phần tử"):
+        st.get("s")["a"][3]
+    assert st.get("s").get("b") is None and list(st.get("s")["a"]) == [1]
+
+    def bug(_ctx: sections.Ctx) -> str:
+        return {}["bug"]
+
+    monkeypatch.setattr(sections, "SECTIONS", (("x", "sec_test", bug),))
+    with pytest.raises(KeyError):
+        sections.build_sections(sections.Ctx(store=st, cfg={}))
+
+
+def test_ci_level_matches_bootstrap_percentiles() -> None:
+    from trafficlaw.eval.stats import _percentile_ci
+    from trafficlaw.report.build import CI_LEVEL
+
+    n = 1000
+    lo, hi = _percentile_ci([float(i) for i in range(n)], n)
+    assert (hi - lo) / n == pytest.approx(CI_LEVEL)
+
+
+def test_uncovered_finds_unquoted_limitation() -> None:
+    specs = [{"module": "M", "title": "a", "source": "d", "start": "Hạn chế: một", "end": "hai."}]
+    items = collect(specs, {"d": DOC}, {"d": "x.md"})
+    assert uncovered({"d": DOC}, {"d": "x.md"}, items, []) == ["x.md:3"]
+    ex = [{"source": "d", "start": "**Hạn chế phải nêu**"}]
+    assert uncovered({"d": DOC}, {"d": "x.md"}, items, ex) == []
+
+
+def test_span_multiline() -> None:
+    doc = "- Hạn chế: một\n  hai. Khác\n\nĐoạn sau"
+    assert extract_span(doc, "Hạn chế: một", "hai.", multiline=True) == (1, "Hạn chế: một hai.")
+
+
+def test_real_limitations_are_all_quoted() -> None:
+    """CLAUDE.md + docs hiện hành: mọi đoạn trích còn khớp, không sót "Hạn chế" nào."""
+    from trafficlaw.report.build import load_config
+
+    root = SRC.parents[2]
+    cfg = load_config(root / "configs" / "report.yaml")
+    paths = {k: cfg["sources"][k]["path"] for k in cfg["limitation_docs"]}
+    docs = {k: (root / p).read_text(encoding="utf-8") for k, p in paths.items()}
+    items = collect(cfg["limitations"], docs, paths)
+    assert [x.title for x in items if x.status != "ok"] == []
+    assert uncovered(docs, paths, items, cfg["limitations_excluded"]) == []

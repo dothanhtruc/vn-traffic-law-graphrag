@@ -28,6 +28,21 @@ class MissingSourceError(Exception):
         self.path = path
 
 
+class SourceSchemaError(LookupError):
+    """File nguồn có nhưng thiếu trường / phần tử được đọc."""
+
+
+class _MissingFieldError(SourceSchemaError, KeyError):
+    """Là ``KeyError`` để ``Mapping.get`` trả mặc định như thường."""
+
+    def __str__(self) -> str:
+        return str(self.args[0])
+
+
+class _MissingItemError(SourceSchemaError, IndexError):
+    """Là ``IndexError`` để duyệt ``Sequence`` dừng như thường."""
+
+
 @dataclass(frozen=True)
 class SourceSpec:
     id: str
@@ -74,6 +89,8 @@ class Tracked(Mapping[str, Any]):
         return wrap(v, p, self._rec)
 
     def __getitem__(self, k: str) -> Any:
+        if k not in self._d:
+            raise _MissingFieldError(f"thiếu trường {self._path}.{k}".replace(" .", " "))
         return self._child(k, self._d[k])
 
     def __contains__(self, k: object) -> bool:
@@ -100,6 +117,8 @@ class TrackedList(Sequence[Any]):
     def __getitem__(self, i: Any) -> Any:  # type: ignore[override]
         if isinstance(i, slice):
             return [self[j] for j in range(*i.indices(len(self._l)))]
+        if not -len(self._l) <= i < len(self._l):
+            raise _MissingItemError(f"thiếu phần tử {self._path}[{i}]")
         return wrap(self._l[i], f"{self._path}[{i}]", self._rec)
 
     def __len__(self) -> int:
@@ -238,6 +257,7 @@ class SourceStore:
 
 __all__ = [
     "MissingSourceError",
+    "SourceSchemaError",
     "SourceSpec",
     "SourceStore",
     "Tracked",

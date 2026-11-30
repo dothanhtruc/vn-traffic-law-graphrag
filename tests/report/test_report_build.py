@@ -119,10 +119,10 @@ def test_verdict_phrase() -> None:
     s = _verdict_phrase(comp, ["r@5", "mrr@10", "judge_dung", "so_du"], 0.05, "G")
     assert s == (
         "G hơn có ý nghĩa ở Recall@5; G **kém** có ý nghĩa ở MRR@10;"
-        " không khác biệt có ý nghĩa ở Judge: đúng hoàn toàn"
+        " không khác biệt có ý nghĩa ở Judge: đúng hoàn toàn (không đo: Đủ con số yêu cầu)"
     )
     assert _verdict_phrase(comp, ["judge_dung"], 0.05, "G") == (
-        "không khác biệt có ý nghĩa ở chỉ số nào"
+        "không khác biệt có ý nghĩa ở Judge: đúng hoàn toàn"
     )
     assert _verdict_phrase(comp, ["so_du"], 0.05, "G") == "không áp dụng"
 
@@ -170,3 +170,13 @@ def test_without_matplotlib_figures_are_listed(
     r = build_report(tmp_path, CFG, out_dir=tmp_path / "o")
     assert r.figures == [] and "test_retrieval" in r.skipped_figures
     assert "Hình chưa vẽ" in r.report_path.read_text(encoding="utf-8")
+
+
+def test_rerun_only_removes_own_figures(tmp_path: Path) -> None:
+    out = tmp_path / "o"
+    (out / "figures").mkdir(parents=True)
+    for n in ("cua_nguoi_dung", "cu"):
+        (out / "figures" / f"{n}.png").write_bytes(b"x")
+    (out / "sources.json").write_text(json.dumps({"figures": {"cu": "sha"}}), encoding="utf-8")
+    build_report(tmp_path, CFG, out_dir=out, draw=False)
+    assert [p.name for p in (out / "figures").iterdir()] == ["cua_nguoi_dung.png"]

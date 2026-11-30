@@ -97,7 +97,14 @@ TEXT: dict[str, str] = {
     "chk_nodes": "nodes.jsonl = graph_report",
     "chk_edges_struct": "edges_struct.jsonl = graph_report",
     "chk_edges_legal": "edges_legal.jsonl = graph_report",
-    "chk_candidates": "ứng viên trích xuất = ứng viên được chấm",
+    "chk_candidates": "báo cáo trích xuất = báo cáo chấm F1",
+    "chk_candidates_files": "file ứng viên hiện có = ứng viên được chấm",
+    "chk_sem_nodes": "nodes_semantic đã nạp = file ứng viên",
+    "chk_sem_edges": "edges_semantic đã nạp = file ứng viên",
+    "chk_graph_files": "mọi file đồ thị hiện có = graph_data_hash của run",
+    "chk_catalog": "chunks.jsonl hiện có = catalog của run",
+    "chk_train_file": "train.jsonl = train_manifest",
+    "chk_val_file": "val.jsonl = train_manifest",
     "chk_variance": "run dao động/judge cùng test",
     "chk_dev_dv": "run dev cùng data_version",
     "chk_baseline": "baseline regression G cùng đồ thị",
@@ -192,7 +199,7 @@ TEXT: dict[str, str] = {
     "seg_better": "{base} hơn có ý nghĩa ở {names}",
     "seg_worse": "{base} **kém** có ý nghĩa ở {names}",
     "seg_none": "không khác biệt có ý nghĩa ở {names}",
-    "seg_all_none": "không khác biệt có ý nghĩa ở chỉ số nào",
+    "seg_not_measured": " (không đo: {names})",
     "seg_na": "không áp dụng",
     "ft_concl_retrieval_only": (
         "**Fine-tune (G vs A3, cùng hệ thống, chỉ khác embedding/reranker)**: cải thiện truy hồi"
@@ -209,6 +216,13 @@ TEXT: dict[str, str] = {
     "ans_table_intro": (
         "Câu trả lời trên test. Judge chỉ chấm tập con judge_200; B2/A1 sinh trên ablation_200 ⇒"
         " n khác nhau giữa cấu hình (so sánh dùng câu chung, bảng dưới)."
+    ),
+    "cap_test_answer": (
+        "Câu trả lời trên test theo cấu hình (thanh lỗi: CI bootstrap). Cột judge trống ở A1, B2 ="
+        " không chấm, không phải bằng không; các cấu hình chạy trên tập câu khác nhau."
+    ),
+    "cap_m14_steps": (
+        "Recall@5 trên val theo bước huấn luyện. Trục tung bị cắt và khác nhau giữa hai hình con."
     ),
     "fig_test_answer": "Câu trả lời trên test theo cấu hình (thanh lỗi: CI bootstrap)",
     "extra_table_intro": "Đa bước, verify con số và hiệu lực trích dẫn:",
@@ -280,6 +294,8 @@ TEXT: dict[str, str] = {
         " cáo không diễn giải thêm). Các con số trong đoạn trích là số đã ghi trong nguồn đó."
     ),
     "lim_khong_tim_thay": "**không tìm thấy đoạn trích trong nguồn** (nguồn đã đổi).",
+    "lim_uncovered": "**Hạn chế trong nguồn chưa được trích**: {where}",
+    "lim_excluded_intro": "Đoạn có chữ “Hạn chế” trong nguồn nhưng không trích (kèm lý do):",
     "lim_trung_lap": "**đoạn mở đầu xuất hiện nhiều lần trong nguồn** (phải làm rõ).",
     # ---------------------------------------------------------------- nguồn
     "sources_intro": (

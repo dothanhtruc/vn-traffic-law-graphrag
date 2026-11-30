@@ -82,9 +82,7 @@ def build_report(
     skipped: list[str] = []
     can_draw = draw and figs.available()
     dpi = int(cfg.get("figure_dpi", 150))
-    if fig_dir.is_dir():
-        for p in fig_dir.glob("*.png"):
-            p.unlink()
+    _remove_old_figures(out)
     for f in ctx.figures:
         if not can_draw:
             skipped.append(f.name)
@@ -129,6 +127,15 @@ def build_report(
         newline="\n",
     )
     return ReportResult(out, report_path, drawn, skipped, dict(store.missing), lech, ctx.errors)
+
+
+def _remove_old_figures(out: Path) -> None:
+    """Chỉ xoá hình do lần chạy trước sinh (ghi trong ``sources.json``), không đụng file khác."""
+    old = out / "sources.json"
+    if not old.is_file():
+        return
+    for name in json.loads(old.read_text(encoding="utf-8")).get("figures", {}):
+        (out / "figures" / f"{name}.png").unlink(missing_ok=True)
 
 
 def _mpl_version() -> str | None:
