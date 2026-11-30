@@ -16,6 +16,7 @@ from trafficlaw.eval.human_check import (
     draw_sample,
     grader_order,
     summarize,
+    without,
 )
 
 TYPES = {f"a{i}": "a" for i in range(60)} | {f"b{i}": "b" for i in range(40)}
@@ -137,3 +138,10 @@ def test_summary_uses_reference_score_for_judge_and_source_score_for_accuracy() 
     assert s["pairs"] == {}
     s2 = summarize([_file("A", A), _file("B", B)], judge, {}, n_boot=50, seed=1)
     assert s2["pairs"]["A | B"]["theo_dap_an"]["agree"] == 6 / 8
+
+
+def test_without_exposed_items_keeps_original_untouched() -> None:
+    f = _file("A", A)
+    (g,) = without([f], {"q0", "q3"})
+    assert [x.qid for x in g.labels] == ["q1", "q2", "q4", "q5", "q6", "q7"]
+    assert len(f.labels) == 8

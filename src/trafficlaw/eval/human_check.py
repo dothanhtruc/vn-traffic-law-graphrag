@@ -216,6 +216,13 @@ def summarize(
     return out
 
 
+def without(files: Sequence[HumanFile], qids: set[str]) -> list[HumanFile]:
+    """Bản sao bỏ các câu người chấm có thể đã bị lộ điểm/nhãn (phân tích độ nhạy)."""
+    return [
+        f.model_copy(update={"labels": [x for x in f.labels if x.qid not in qids]}) for f in files
+    ]
+
+
 __all__ = [
     "HumanFile",
     "HumanLabel",
@@ -226,4 +233,5 @@ __all__ = [
     "grader_order",
     "kappa_ci",
     "summarize",
+    "without",
 ]

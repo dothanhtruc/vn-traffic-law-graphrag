@@ -303,12 +303,17 @@ TEXT: dict[str, str] = {
         " trả lời ở chương trước dựa hoàn toàn vào judge và đáp án tham chiếu chưa được người kiểm."
     ),
     "human_intro": (
-        "**Chấm tay**: {k} người chấm độc lập, mẫu {n} câu của G (phân tầng theo loại câu, không"
+        "**Chấm tay**: {k} người chấm, mẫu {n} câu của G (phân tầng theo loại câu, không"
         " nhìn điểm judge). Mỗi câu chấm theo nguyên văn văn bản trước khi thấy đáp án, rồi đánh"
         " giá đáp án tham chiếu, rồi chấm theo đáp án (cùng thang với judge). Nhãn bất đồng không"
         " gộp."
     ),
     "human_one": "Mới có **một** người chấm: chưa đo được đồng thuận giữa người với người.",
+    "human_exposed": (
+        "{n} câu trong mẫu người chấm có thể đã thấy điểm judge hoặc đã xác nhận nhãn ở lần kiểm"
+        " định trước; bảng có thêm dòng bỏ các câu này."
+    ),
+    "human_vs_judge_unexposed": "{g} – judge (bỏ câu có thể đã bị lộ)",
     "human_vs_judge": "{g} – judge",
     "human_vs_judge_llm": "{g} – judge (chỉ câu LLM chấm)",
     "human_pair_ref": "{pair}, theo đáp án",

@@ -29,6 +29,7 @@ from trafficlaw.eval.human_check import (
     draw_sample,
     grader_order,
     summarize,
+    without,
 )
 from trafficlaw.eval.judge import answer_hash, render_for_judge
 from trafficlaw.graph.embedded import EmbeddedStore
@@ -198,6 +199,18 @@ def cmd_score(root: Path, args: argparse.Namespace) -> int:
         for r in read_jsonl(root / "data/qa/test.jsonl")
     }
     s = summarize(files, judge, kind, n_boot=N_BOOT, seed=SEED)
+    s["exposed"] = None
+    if (ep := out / "exposed.json").exists():  # {qid: lý do có thể đã bị lộ}
+        exposed = json.loads(ep.read_text(encoding="utf-8"))
+        if lost := sorted(set(exposed) - set(hashes)):
+            print(f"LỖI exposed.json: câu ngoài mẫu {lost}")
+            return 1
+        rest = without(files, set(exposed))
+        s["exposed"] = {
+            "qids": exposed,
+            "n": len(exposed),
+            "per_grader": summarize(rest, judge, kind, n_boot=N_BOOT, seed=SEED)["per_grader"],
+        }
     s.update(
         status="ok",
         run_id=args.run_id,
@@ -262,6 +275,9 @@ def render_md(s: dict[str, Any]) -> str:
             _k(f"{g} – judge", p["voi_judge"]),
             _k(f"{g} – judge (chỉ LLM)", p["voi_judge_llm"]),
         ]
+        if s["exposed"]:
+            x = s["exposed"]["per_grader"][g]
+            rows.append(_k(f"{g} – judge, bỏ câu có thể đã bị lộ", x["voi_judge"]))
     for n, p in s["pairs"].items():
         rows += [
             _k(f"{n}, theo đáp án", p["theo_dap_an"]),

@@ -255,7 +255,7 @@ def test_human_section_missing_then_present(tmp_path: Path) -> None:
     )  # fmt: skip
     judge = {f"q{i}": (s, "llm") for i, s in enumerate([2, 1, 0, 1])}
     h = summarize([f], judge, {}, n_boot=20, seed=1)
-    h |= {"run_id": "r1", "n_sample": 4, "warnings": []}
+    h |= {"run_id": "r1", "n_sample": 4, "warnings": [], "exposed": None}
     _write(tmp_path, "results/r1/human_check/summary.json", h)
     md = "\n".join(_human_parts(_ctx(tmp_path)))
     assert "chưa thực hiện" not in md and "Mới có **một** người chấm" in md

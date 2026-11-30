@@ -1247,6 +1247,9 @@ def _human_parts(ctx: Ctx) -> list[str]:
             agr(t("human_vs_judge", g=g), p["voi_judge"]),
             agr(t("human_vs_judge_llm", g=g), p["voi_judge_llm"]),
         ]
+        if h["exposed"]:
+            x = h["exposed"]["per_grader"][g]["voi_judge"]
+            arows.append(agr(t("human_vs_judge_unexposed", g=g), x))
     for name in h["pairs"]:
         arows += [
             agr(t("human_pair_ref", pair=name), h["pairs"][name]["theo_dap_an"]),
@@ -1255,6 +1258,8 @@ def _human_parts(ctx: Ctx) -> list[str]:
     parts = [t("human_intro", n=vn_int(h["n_sample"]), k=vn_int(h["n_graders"]))]
     if h["n_graders"] < 2:
         parts.append(t("human_one"))
+    if h["exposed"]:
+        parts.append(t("human_exposed", n=vn_int(h["exposed"]["n"])))
     parts += [str(w) for w in h["warnings"]]
     return parts + [
         md_table(
