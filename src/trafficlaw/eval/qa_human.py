@@ -234,7 +234,7 @@ def _stated(gv: GraphView, units: Sequence[str], d: date) -> list[GraphNode]:
 def form_item(s: Suggestion, sid: str, gv: GraphView) -> dict[str, Any]:
     """Một gợi ý trên phiếu: nguyên văn theo từng ngày hỏi, ô gold, con số gợi ý (rule M8)."""
     blocks: list[dict[str, Any]] = []
-    golds: dict[str, dict[str, str]] = {}
+    golds: dict[str, dict[str, Any]] = {}
     numbers: list[dict[str, Any]] = []
     for d, chunks in _dates_chunks(s):
         shown = [c.unit_id for c in chunks]
@@ -256,7 +256,7 @@ def form_item(s: Suggestion, sid: str, gv: GraphView) -> dict[str, Any]:
             )  # fmt: skip
         for u in [*shown, *extra]:
             for o in _options(gv, u, d):
-                golds.setdefault(o["unit"], o)
+                golds.setdefault(o["unit"], {**o, "dates": []})["dates"].append(d.isoformat())
         for x in suggested_numbers([*_stated(gv, shown, d), *sem]):
             if x not in numbers:
                 numbers.append(x)
@@ -334,10 +334,10 @@ def to_items(f: HFile, form: Mapping[str, Any], tier_of: Callable[[str], str | N
             raise HumanFileError(f"{q.sid} không có trong phiếu")
         if [a.as_of.isoformat() for a in q.answers] != it["dates"]:
             raise HumanFileError(f"{q.sid}: ngày khác phiếu")
-        allowed = {g["unit"] for g in it["golds"]}
         pair = len(q.answers) == 2
         for a, suf in zip(q.answers, "ab", strict=False):
-            strange = [u for u in a.gold_units if u not in allowed]
+            live = {g["unit"] for g in it["golds"] if a.as_of.isoformat() in g["dates"]}
+            strange = [u for u in a.gold_units if u not in live]
             if strange:
                 raise HumanFileError(f"{q.sid}: điều khoản ngoài phiếu {strange}")
             tiers = [t for u in a.gold_units if (t := tier_of(u))]

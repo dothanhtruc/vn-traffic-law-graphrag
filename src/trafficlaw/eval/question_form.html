@@ -140,7 +140,7 @@ function show() {
     if (it.golds.length) {
       f.append(el("h2", { textContent: "Điều khoản căn cứ" }));
       const g = el("div", { className: "gold" });
-      for (const o of it.golds) {
+      for (const o of it.golds.filter((o) => o.dates.includes(it.dates[k]))) {
         const x = el("input", { type: "checkbox", checked: a.g.includes(o.unit) });
         x.onchange = () => { a.g = a.g.filter((u) => u !== o.unit); if (x.checked) a.g.push(o.unit); bar(); };
         g.append(el("label", {}, x, " " + o.label + " ", el("small", { textContent: o.text.slice(0, 110) })));

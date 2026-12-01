@@ -158,3 +158,31 @@ def test_form_html_is_offline_and_escapes() -> None:
     html = (ROOT / "src/trafficlaw/eval/question_form.html").read_text(encoding="utf-8")
     assert "http://" not in html and "https://" not in html and "innerHTML" not in html
     assert html.count("__DATA__") == 1
+
+
+def test_gold_of_pair_must_be_effective_at_its_own_date(store) -> None:
+    it = {
+        "sid": "p",
+        "type": "theo_thoi_diem",
+        "dates": ["2026-06-30", "2026-07-01"],
+        "blocks": [],
+        "golds": [
+            {"unit": K3, "label": "", "text": "", "dates": ["2026-06-30", "2026-07-01"]},
+            {"unit": f"{K3}/a", "label": "", "text": "", "dates": ["2026-07-01"]},
+        ],
+        "numbers": [],
+    }
+    form = {"part": "dev", "form_sha256": "F", "items": [it]}
+
+    def rows(first: str) -> list[dict]:
+        ans = [
+            {"as_of": d, "answer": x, "gold_units": [g], "numbers": []}
+            for d, x, g in zip(it["dates"], "AB", [first, f"{K3}/a"], strict=True)
+        ]
+        f = _file(questions=[{"sid": "p", "question": "Hỏi?", "answers": ans, "note": ""}])
+        return to_items(HFile.model_validate(f), form, GraphView(store).tier_of)
+
+    got = rows(K3)
+    assert [r["qid"] for r in got] == ["h-pa", "h-pb"] and {r["pair_id"] for r in got} == {"h-p"}
+    with pytest.raises(HumanFileError, match="ngoài phiếu"):
+        rows(f"{K3}/a")
