@@ -233,3 +233,16 @@ def test_suggestion_with_expired_passage_is_skipped(store, monkeypatch) -> None:
 
     assert len(run(b)) == 1
     assert run(old) == []
+
+
+def test_drop_list_removes_whole_pair_and_rejects_unknown_ids() -> None:
+    from scripts.human_questions import drop_rows
+
+    rows = [
+        {"qid": "h-a", "pair_id": None},
+        {"qid": "h-ba", "pair_id": "h-b"},
+        {"qid": "h-bb", "pair_id": "h-b"},
+    ]
+    assert [r["qid"] for r in drop_rows(rows, {"b": "lý do"})] == ["h-a"]
+    with pytest.raises(HumanFileError, match="không có trong file"):
+        drop_rows(rows, {"z": "lý do"})

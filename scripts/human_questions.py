@@ -3,7 +3,8 @@
     python -m scripts.human_questions export            # data/qa/human/phieu_{dev,khoa}.html
     python -m scripts.human_questions html              # dựng lại HTML từ phiếu đã có
     python -m scripts.human_questions check FILE.json   # kiểm file, không in nội dung câu
-    python -m scripts.human_questions import FILE.json  # chỉ phần dev → data/qa/human/dev.jsonl
+    python -m scripts.human_questions import FILE.json [--drop F]  # → human/dev.jsonl
+    python -m scripts.human_questions merge             # dev cũ + dev.jsonl → data/qa/dev_m19.jsonl
 
 ``export`` không ghi đè phiếu đã có. ``check`` in số câu, mã lỗi theo qid và sha256 — dùng được cho
 phần ``khoa`` mà không lộ câu hỏi. Phần ``khoa`` chỉ nhập với ``--unlock`` ở lượt đo cuối, sau khi
@@ -142,12 +143,39 @@ def cmd_check(root: Path, path: Path) -> int:
     return 1 if s.errors else 0
 
 
-def cmd_import(root: Path, path: Path, unlock: bool) -> int:
+def drop_rows(rows: list[dict], drop: dict[str, str]) -> list[dict]:
+    """Bỏ câu theo danh sách người dùng duyệt (mã gợi ý → lý do); cặp hai ngày bỏ cả hai."""
+
+    def sid(r: dict) -> str:
+        return str(r["pair_id"] or r["qid"])[2:]
+
+    unknown = set(drop) - {sid(r) for r in rows}
+    if unknown:
+        raise HumanFileError(f"mã cần bỏ không có trong file: {sorted(unknown)}")
+    return [r for r in rows if sid(r) not in drop]
+
+
+def cmd_merge(root: Path) -> int:
+    """Nối dev cũ + câu người viết (không đổi nội dung câu nào)."""
+    out = root / "data/qa/dev_m19.jsonl"
+    rows = [*read_jsonl(root / DEV), *read_jsonl(root / "data/qa/human/dev.jsonl")]
+    if len({r["qid"] for r in rows}) != len(rows):
+        print("trùng qid", file=sys.stderr)
+        return 1
+    out.write_bytes("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode())
+    print(f"{len(rows)} câu → {out}")
+    return 0
+
+
+def cmd_import(root: Path, path: Path, unlock: bool, drop_file: Path | None) -> int:
     f, _, res, rows = _load(root, path)
     if f.part == "khoa" and not unlock:
         print("phần khoá chỉ nhập ở lượt đo cuối (--unlock)", file=sys.stderr)
         return 2
     s = summarize(res)
+    total = len(rows)
+    if drop_file is not None:
+        rows = drop_rows(rows, json.loads(drop_file.read_text(encoding="utf-8")))
     bad = {q for q, _ in s.errors}
     # câu lỗi bị bỏ (cặp theo thời điểm bỏ cả hai); không sửa câu nào
     bad |= {r["qid"] for r in rows if r["pair_id"] and {r["qid"], r["pair_id"]} & bad}
@@ -158,16 +186,17 @@ def cmd_import(root: Path, path: Path, unlock: bool) -> int:
         print(f"{out} đã có — không ghi đè", file=sys.stderr)
         return 2
     out.write_bytes("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in good).encode())
-    print(f"nhập {len(good)}/{len(rows)} câu → {out}; bỏ: {s.errors or 'không'}")
+    print(f"nhập {len(good)}/{total} dòng → {out}; validator chặn: {s.errors or 'không'}")
     return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["export", "html", "check", "import"])
+    ap.add_argument("cmd", choices=["export", "html", "check", "import", "merge"])
     ap.add_argument("file", nargs="?", type=Path)
     ap.add_argument("--root", type=Path, default=REPO_ROOT)
     ap.add_argument("--unlock", action="store_true")
+    ap.add_argument("--drop", type=Path, default=None)
     a = ap.parse_args(argv)
     if a.cmd == "export":
         return cmd_export(a.root)
@@ -175,9 +204,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         for part in PARTS:
             write_html(a.root, part)
         return 0
+    if a.cmd == "merge":
+        return cmd_merge(a.root)
     if a.file is None:
         ap.error("cần đường dẫn file")
-    return cmd_check(a.root, a.file) if a.cmd == "check" else cmd_import(a.root, a.file, a.unlock)
+    return (
+        cmd_check(a.root, a.file)
+        if a.cmd == "check"
+        else cmd_import(a.root, a.file, a.unlock, a.drop)
+    )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,14 @@
+{
+ "dev-da_buoc-01": "câu hỏi không thuộc điều khoản của gợi ý; con số không có trong gold (validator)",
+ "dev-muc_phat-05": "sót số 6 điểm; gold nhầm điểm đ khoản 8 thay điểm đ khoản 13 (validator)",
+ "dev-tru_diem-01": "không nêu hành vi ⇒ không trả lời được",
+ "dev-tru_diem-02": "hành vi không xác định; gold gồm hai mức trừ điểm khác nhau",
+ "dev-tru_diem-03": "chỉ hỏi tiền nhưng bắt buộc cả số điểm trừ",
+ "dev-theo_thoi_diem-01": "đáp án thiếu Khu quản lý đường bộ (tùy loại quốc lộ)",
+ "dev-theo_thoi_diem-02": "đáp án ngày đầu là không quy định, không chấm công bằng được",
+ "dev-da_buoc-02": "chỉ cần một điều khoản",
+ "dev-da_buoc-07": "chỉ cần một điều khoản; đổi thuật ngữ làm sai nghĩa",
+ "dev-da_buoc-09": "đáp án theo đoạn đã hết hiệu lực (lỗi phiếu)",
+ "dev-da_buoc-10": "chỉ cần một điều khoản",
+ "dev-da_buoc-11": "gold thừa khoản 2, khoản 3, điểm b"
+}

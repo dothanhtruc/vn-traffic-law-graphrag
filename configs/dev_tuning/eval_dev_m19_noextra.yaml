@@ -5,7 +5,7 @@
 # Biến thể truy hồi: configs/retrieval.yaml (XG_*). Biến thể sinh: configs/dev_tuning/answer_*.yaml,
 # mỗi biến thể một run_id (--run-id, --config-answer qua file eval_dev_<tên>.yaml), dùng chung retrieve_G.
 run_id: m19-dev-noextra
-test: data/qa/dev_multi.jsonl
+test: data/qa/dev_m19.jsonl
 subsets: null
 drafts: data/qa/dev_drafts.jsonl
 oos: data/qa/dev_out_of_scope.jsonl

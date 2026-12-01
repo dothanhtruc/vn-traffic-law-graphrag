@@ -99,3 +99,14 @@ trạng thái đã hết hiệu lực. Ảnh hưởng: phiếu dev 1 gợi ý (`
 cũ có 4, hai gợi ý thành câu (`tD-da_buoc-008`, `-022`). Đối chiếu: đáp án cả ba câu không lấy từ đoạn
 hết hiệu lực, gold đều còn hiệu lực ⇒ không đổi test, không đổi số đã báo. Phiếu mới bỏ các gợi ý này
 (có test); phiếu đã phát giữ nguyên để không mất bài đang viết.
+
+## Chốt trước khi đo (02/12/2026)
+
+- Nhập **25** câu người viết (nguồn `human`, theo lời khai không dùng AI; Claude không kiểm chứng được).
+  Bỏ 12 câu theo `data/qa/human/drop_dev.json`: Claude đề nghị kèm lý do, người viết đồng ý, trước khi có
+  kết quả GPU; không sửa câu nào. Cơ cấu: thủ tục 8, mức phạt 7, hành vi 5, đa bước 5.
+- Tập đo `data/qa/dev_m19.jsonl` = 75 dev cũ + 25 câu người viết, cộng 40 câu ngoài phạm vi. Các ngưỡng ở
+  mục Tiêu chí áp cho **100 câu gộp**; báo riêng hai nhóm. Không đổi ngưỡng.
+- Truy hồi 115 câu cũ dùng lại `m14-dev`; 25 câu mới truy hồi bằng embedder + reranker fine-tune trên
+  máy thuê (cùng revision), analyzer LLM như cấu hình G. Ba biến thể dùng chung một file truy hồi.
+- Dry-run: tổng ≈ 0,4 giờ tính toán; chưa gồm dựng máy, tải 4 model.
