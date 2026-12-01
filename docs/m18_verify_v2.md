@@ -1,4 +1,4 @@
-# M18 — Hậu kiểm v2 và nguồn đồ thị theo hạng seed (dev + val, chưa chạy GPU)
+# M18 — Hậu kiểm v2 và nguồn đồ thị theo hạng seed (dev + val)
 
 Hai cờ, **tắt mặc định** (kết quả và `prompt_hash` M12–M14 không đổi): `verify_v2`,
 `context.extra_by_seed_rank`. Số dưới đây tính từ phản hồi LLM đã ghi (`scripts.verify_replay`);
@@ -37,7 +37,7 @@ Val: 454/489 ở mọi chính sách (không mất gold).
 
 ## Hạn chế
 
-- Chưa có điểm judge hay người chấm; phát lại dùng lượt sửa đã ghi nên chỉ gần đúng khi danh sách vi phạm khác.
+- Chưa có người chấm; phần phát lại dùng lượt sửa đã ghi nên chỉ gần đúng khi danh sách vi phạm khác.
 - Quy tắc rút ra khi đọc dev và val ⇒ lạc quan trên hai tập này. Ngưỡng hỗ trợ từ vựng 0,7 chọn trên val.
 - Câu đa bước của dev được lập từ chính cạnh DAN_CHIEU/BI_XU_PHAT ⇒ thiên vị chính sách theo cạnh đồ thị.
 - `ok_cap_nguon` nới điều kiện giữ ý: đo trên val, 9% cặp (ý, nguồn khác cùng câu) cũng vượt ngưỡng.
@@ -65,3 +65,31 @@ vi hoặc gold rỗng; số này báo riêng.
 Soát cuối trước khi chạy đã sửa thêm: "khoản 2 triệu đồng", "mẫu 5 kg", "1/3 năm" lọt qua bộ dò số
 của M12, "nhóm 3 triệu" lọt qua v2; hai đầu của một khoảng bị thay số riêng lẻ; A2 mất cờ hết hiệu lực
 khi nhãn được sửa; ý quá ngắn được trích cả nguồn.
+
+## Kết quả đo trên dev (01/12/2026, phiên GPU 13, aidev cổng 20071, vLLM 0.33.0)
+
+345/345 câu `ok`, 0 lượt sửa số lỗi, 345/345 bản chấm `ok`. Đối chứng sinh lại trên máy mới khác
+`m14-dev` ở 4/115 câu trả lời, 3 điểm judge (1 tăng, 2 giảm). 75 câu dev:
+
+| | ctrl (G của M14) | verify2 | verify2 + hạng seed |
+| --- | --- | --- | --- |
+| Judge 2 / 1 / 0 | 37 / 30 / 8 | 37 / 30 / 8 | 34 / 33 / 8 |
+| Đa bước (32): judge 2 | 10 | 10 | 9 |
+| Đa bước đủ gold trong ngữ cảnh | 18 | 18 | 27 |
+| Trích tới gold (67) | 59 | 60 | 59 |
+| Trích đủ gold, tổng trên 67 câu | 48,2 | 49,8 | 51,2 |
+| Đủ con số (29) | 23 | 23 | 23 |
+| Câu còn vi phạm số sau sửa | 2 | 1 | 1 |
+| Câu có kết luận nêu số thiếu nguồn | 3 | 0 | 0 |
+| `answered` mà 0 ý / lộ `⟦⟧` | 1 / 1 | 0 / 0 | 0 / 0 |
+| Từ chối câu ngoài phạm vi (40) | 40 | 40 | 40 |
+
+- **verify2: ĐẠT** cả ba tiêu chí (so với ctrl: 0 câu tăng, 0 câu giảm điểm judge). Lợi ích là độ an
+  toàn và trích dẫn; **không** tăng độ đúng theo judge. Chưa bật mặc định (chờ người dùng).
+- **Nguồn theo hạng seed: KHÔNG ĐẠT.** Đa bước 3 tăng, 4 giảm (cần tăng − giảm ≥ 3); câu khác 0 tăng,
+  2 giảm. Gold trong ngữ cảnh tăng 9 câu nhưng judge không tăng, như M13c. Giữ cờ tắt, không chỉnh
+  rồi chạy lại.
+- Đọc 9 câu đổi điểm (mô tả, không dùng để đổi kết luận): một số câu giảm vì thêm ý ngoài câu hỏi;
+  ít nhất một câu (`tD-da_buoc-026`) judge báo thiếu nội dung vốn có trong câu trả lời.
+- Còn thấy mã nguồn thô ("S1/1", "theo S1/a") nằm trong văn bản câu trả lời; chưa sửa.
+- Không chạy test. Nguyên nhân câu rỗng trên test chưa xác nhận vì dev không có câu rỗng ở G.
