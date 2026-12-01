@@ -1,6 +1,7 @@
 """Phiếu để NGƯỜI viết câu hỏi đánh giá (M19). Không GPU, không LLM.
 
     python -m scripts.human_questions export            # data/qa/human/phieu_{dev,khoa}.html
+    python -m scripts.human_questions html              # dựng lại HTML từ phiếu đã có
     python -m scripts.human_questions check FILE.json   # kiểm file, không in nội dung câu
     python -m scripts.human_questions import FILE.json  # chỉ phần dev → data/qa/human/dev.jsonl
 
@@ -59,6 +60,13 @@ def form_path(root: Path, part: str) -> Path:
     return root / "data/qa/human" / f"phieu_{part}.json"
 
 
+def write_html(root: Path, part: str) -> None:
+    body = json.loads(form_path(root, part).read_text(encoding="utf-8"))
+    payload = json.dumps(body, ensure_ascii=False).replace("<", "\\u003c")
+    html = FORM.read_text(encoding="utf-8").replace("__DATA__", payload)
+    form_path(root, part).with_suffix(".html").write_bytes(html.encode())
+
+
 def cmd_export(root: Path) -> int:
     d = root / "data/qa/human"
     if any(form_path(root, p).exists() for p in PARTS):
@@ -94,9 +102,7 @@ def cmd_export(root: Path) -> int:
         form_path(root, part).write_bytes(
             (json.dumps(body, ensure_ascii=False, indent=1) + "\n").encode()
         )
-        payload = json.dumps(body, ensure_ascii=False).replace("<", "\\u003c")
-        html = FORM.read_text(encoding="utf-8").replace("__DATA__", payload)
-        (d / f"phieu_{part}.html").write_bytes(html.encode())
+        write_html(root, part)
         types = dict(Counter(x["type"] for x in items))
         print(f"{part}: {len(items)} gợi ý (cần ~{need} câu) {types}")
     print("thống kê:", json.dumps(stats, ensure_ascii=False))
@@ -129,6 +135,7 @@ def cmd_check(root: Path, path: Path) -> int:
         return 2
     s = summarize(res)
     print(f"phần {f.part}: {s.n_items} câu {s.types}")
+    print("câu có AI hỗ trợ (không tính):", sum(q.ai for q in f.questions))
     print("lỗi:", s.errors or "không")
     print("cảnh báo:", s.warnings or "không")
     print("sha256:", hashlib.sha256(path.read_bytes()).hexdigest())
@@ -157,13 +164,17 @@ def cmd_import(root: Path, path: Path, unlock: bool) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["export", "check", "import"])
+    ap.add_argument("cmd", choices=["export", "html", "check", "import"])
     ap.add_argument("file", nargs="?", type=Path)
     ap.add_argument("--root", type=Path, default=REPO_ROOT)
     ap.add_argument("--unlock", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "export":
         return cmd_export(a.root)
+    if a.cmd == "html":
+        for part in PARTS:
+            write_html(a.root, part)
+        return 0
     if a.file is None:
         ap.error("cần đường dẫn file")
     return cmd_check(a.root, a.file) if a.cmd == "check" else cmd_import(a.root, a.file, a.unlock)

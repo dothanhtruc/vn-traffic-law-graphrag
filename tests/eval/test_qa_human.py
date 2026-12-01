@@ -140,8 +140,8 @@ def test_wrong_number_duplicate_and_verbatim_copy_are_reported(form, store) -> N
     assert ("h-dev-muc_phat-01", "gan_trung_cau_cu") in dup.errors
     words = form["items"][0]["blocks"][0]["text"].split()[4:20]
     copied = [{**ok[0], "question": " ".join(words) + "?"}]
-    warnings = {c for _, c in summarize(check(copied, form, store, [], cfg)).warnings}
-    assert "chep_nguyen_van" in warnings
+    errors = {c for _, c in summarize(check(copied, form, store, [], cfg)).errors}
+    assert "chep_nguyen_van" in errors
 
 
 def test_longest_copy() -> None:
@@ -186,3 +186,31 @@ def test_gold_of_pair_must_be_effective_at_its_own_date(store) -> None:
     assert [r["qid"] for r in got] == ["h-pa", "h-pb"] and {r["pair_id"] for r in got} == {"h-p"}
     with pytest.raises(HumanFileError, match="ngoài phiếu"):
         rows(f"{K3}/a")
+
+
+@pytest.mark.parametrize(
+    ("question", "code"),
+    [
+        ("Vi phạm khoản 3 thì phạt sao?", "neu_dieu_khoan"),
+        ("Theo điểm a thì phạt sao?", "neu_dieu_khoan"),
+        ("Nghị định 168/2024/NĐ-CP phạt sao?", "neu_dieu_khoan"),
+        ("xe " * 41, "cau_hoi_dai"),
+    ],
+)
+def test_style_rules(form, store, question, code) -> None:
+    rows = [{**_rows(form, store)[0], "question": question.strip()}]
+    res = check(rows, form, store, [], ValidateConfig())
+    assert code in {c for _, c in summarize(res).errors}
+
+
+@pytest.mark.parametrize("q", ["Tôi bị trừ mấy điểm bằng lái?", "Điều khiển xe say rượu bị sao?"])
+def test_style_rules_do_not_flag_ordinary_words(form, store, q) -> None:
+    rows = [{**_rows(form, store)[0], "question": q}]
+    codes = {c for _, c in summarize(check(rows, form, store, [], ValidateConfig())).errors}
+    assert "neu_dieu_khoan" not in codes
+
+
+def test_ai_assisted_questions_are_not_imported_as_human(form, store) -> None:
+    f = _file()
+    f["questions"][0]["ai"] = True
+    assert to_items(HFile.model_validate(f), form, GraphView(store).tier_of) == []

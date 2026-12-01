@@ -40,7 +40,7 @@
     <p id="about"></p>
     <p>Mỗi trang đưa một gợi ý điều khoản. Bạn viết <b>một câu hỏi như người dân thật sự hỏi</b>, đáp án theo nguyên văn, rồi đánh dấu điều khoản và con số cần có. <b>Gợi ý nào khó hoặc không tự nhiên thì bỏ qua</b>; số gợi ý nhiều hơn số câu cần.</p>
     <ul>
-      <li><b>Câu hỏi</b>: bằng lời của bạn, nêu rõ loại xe, chủ thể, tình huống. Không chép câu chữ của luật, không nêu số Điều/khoản.</li>
+      <li><b>Câu hỏi</b>: đọc đoạn luật, <b>ẩn nó đi</b>, rồi hỏi như đang kể chuyện của mình. Nêu rõ loại xe, chủ thể, tình huống; dùng từ đời thường; tối đa 40 chữ. Phiếu không nhận câu chép liền từ 10 âm tiết của luật hoặc nêu số Điều/khoản.</li>
       <li><b>Đáp án</b>: 1–3 câu, chỉ trả lời điều được hỏi, đủ mọi con số, đúng loại xe và đúng mức cá nhân/tổ chức.</li>
       <li><b>Điều khoản căn cứ</b>: chọn nơi <i>trực tiếp</i> chứa đáp án. Chọn Điểm nếu đáp án nằm ở Điểm. Hỏi mức phạt hay trừ điểm thì chọn cả nơi nêu hành vi và nơi nêu chế tài, nếu hai nơi khác nhau.</li>
       <li><b>Con số bắt buộc</b>: con số mà thiếu thì đáp án sai. Mức phạt là một khung thì chọn cả hai đầu.</li>
@@ -49,18 +49,22 @@
       <li><b>Theo thời điểm</b>: một câu hỏi, hai đáp án cho hai ngày; hai đáp án phải khác nhau.</li>
       <li><b>Ngoài phạm vi</b>: hỏi điều hệ thống không có dữ liệu (không thuộc pháp luật giao thông đường bộ); đáp án là lý do từ chối.</li>
     </ul>
-    <p class="warn">Không dùng AI (kể cả gợi ý ý tưởng, sửa câu chữ). Không thử câu hỏi trên hệ thống trước khi nộp. Không nhập thông tin cá nhân.</p>
+    <p class="warn">Nên tự viết hoàn toàn. Câu nào có AI viết, gợi ý hay sửa câu chữ thì đánh dấu ở câu đó; đánh dấu không bị trừ gì, nhưng bỏ sót thì sai nguồn dữ liệu. Không thử câu hỏi trên hệ thống trước khi nộp. Không nhập thông tin cá nhân.</p>
     <p>Tự lưu trên trình duyệt máy này. <b>Nên “Xuất kết quả” sau mỗi buổi</b>; lần sau có thể “Nạp bản lưu”.</p>
     <p><label>Tên hoặc mã người viết<input type="text" id="name" autocomplete="off"></label></p>
-    <label><input type="checkbox" id="self"> Tôi tự viết câu hỏi và đáp án, không dùng AI.</label>
+    <label><input type="checkbox" id="self"> Tôi tự viết. Mọi câu có AI hỗ trợ (kể cả một phần) tôi đã đánh dấu.</label>
     <p><button class="main" id="start">Bắt đầu viết</button> <span id="msg" class="warn"></span></p>
   </section>
   <section id="item" class="hidden">
     <div class="muted" id="meta"></div>
+    <p><button id="hide">Ẩn đoạn luật để viết</button></p>
     <div id="texts"></div>
     <h2>Câu hỏi</h2><textarea id="question" rows="3"></textarea>
+    <p id="meter" class="muted"></p>
+    <label><input type="checkbox" id="ai"> Câu hỏi hoặc đáp án này có AI viết, gợi ý hoặc sửa.</label>
     <div id="answers"></div>
     <h2>Ghi chú (không bắt buộc)</h2><textarea id="note" rows="2"></textarea>
+    <p id="numhint" class="warn"></p>
     <p id="state" class="muted"></p>
   </section>
 </main>
@@ -78,11 +82,29 @@ try { const s = localStorage.getItem(KEY); if (s) st = JSON.parse(s); } catch (e
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* bỏ qua */ } };
 const vn = (iso) => iso.split("-").reverse().join("/");
 const num = (x) => x.value.toLocaleString("vi-VN") + " " + (UNITS[x.unit] || x.unit);
+const COPY = 10, WORDS = 40;
+const syl = (t) => t.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+const REF = /(?:^|[^\p{L}])(?:điều|khoản)\s+\d|(?:^|[^\p{L}])điểm\s+[a-zđ](?![\p{L}\p{N}])|\d+\/\d{4}\//iu;
+function copied(q, it) {
+  const a = syl(q); let best = 0, end = 0;
+  for (const bl of it.blocks) {
+    const b = syl(bl.text); let prev = new Array(b.length + 1).fill(0);
+    a.forEach((x, i) => {
+      const cur = new Array(b.length + 1).fill(0);
+      b.forEach((y, j) => { if (x === y) { cur[j + 1] = prev[j] + 1; if (cur[j + 1] > best) { best = cur[j + 1]; end = i + 1; } } });
+      prev = cur;
+    });
+  }
+  return { n: best, text: a.slice(end - best, end).join(" ") };
+}
 const blank = (it) => ({ q: "", note: "", a: it.dates.map(() => ({ t: "", g: [], n: [] })) });
 const cur = () => { const it = D.items[st.i]; return (st.v[it.sid] ||= blank(it)); };
 function missing(it, c) {
   if (!c || !c.q.trim()) return ["câu hỏi"];
-  const m = [];
+  const m = [], cp = copied(c.q, it), w = c.q.trim().split(/\s+/).length;
+  if (cp.n >= COPY) m.push("viết lại câu hỏi (đang chép liền " + cp.n + " âm tiết: “" + cp.text + "”)");
+  if (w > WORDS) m.push("rút ngắn câu hỏi (" + w + " chữ)");
+  if (REF.test(c.q)) m.push("bỏ số Điều/khoản/số hiệu khỏi câu hỏi");
   c.a.forEach((a, k) => {
     const s = it.dates.length > 1 ? " ngày " + vn(it.dates[k]) : "";
     if (!a.t.trim()) m.push("đáp án" + s);
@@ -99,6 +121,13 @@ function bar() {
   $("pos").textContent = "Gợi ý " + (st.i + 1) + "/" + D.items.length;
   $("done").textContent = "đã viết đủ " + n + " (cần khoảng " + D.need + ")";
   const c = st.v[it.sid], started = c && (c.q.trim() || c.a.some((a) => a.t.trim() || a.g.length)), m = missing(it, c);
+  if (it.blocks.length && c && c.q.trim()) {
+    const cp = copied(c.q, it), w = c.q.trim().split(/\s+/).length;
+    $("meter").textContent = w + " chữ · chép liền " + cp.n + " âm tiết" + (cp.n >= 5 ? ": “" + cp.text + "”" : "");
+    $("meter").classList.toggle("warn", cp.n >= COPY || w > WORDS);
+  } else $("meter").textContent = "";
+  const nums = c && c.a.some((a) => /\d/.test(a.t) && !a.n.length) && it.type !== "ngoai_pham_vi";
+  $("numhint").textContent = nums ? "Đáp án có số nhưng chưa đánh dấu con số bắt buộc (bỏ qua nếu câu hỏi không hỏi số)." : "";
   $("state").textContent = !started ? "Để trống = bỏ qua gợi ý này." : m.length ? "Còn thiếu: " + m.join(", ") : "Đủ.";
   save();
 }
@@ -131,7 +160,8 @@ function show() {
   $("texts").textContent = "";
   for (const b of it.blocks) $("texts").append(el("h2", { textContent: b.title + " (tại " + b.date + ")" }), el("pre", { textContent: b.text }));
   if (!it.blocks.length) $("texts").append(el("p", { textContent: "Không có gợi ý: bạn tự nghĩ một câu ngoài phạm vi." }));
-  $("question").value = c.q; $("note").value = c.note;
+  $("question").value = c.q; $("note").value = c.note; $("ai").checked = !!c.ai;
+  law(true);
   $("answers").textContent = "";
   c.a.forEach((a, k) => {
     const f = el("fieldset", {}, el("legend", { textContent: it.dates.length > 1 ? "Đáp án tại " + vn(it.dates[k]) : "Đáp án" }));
@@ -152,6 +182,14 @@ function show() {
   });
   bar();
 }
+function law(on) {
+  $("texts").classList.toggle("hidden", !on);
+  $("hide").textContent = on ? "Ẩn đoạn luật để viết" : "Xem lại đoạn luật";
+  $("hide").classList.toggle("hidden", !D.items[st.i].blocks.length);
+}
+$("hide").onclick = () => law($("texts").classList.contains("hidden"));
+$("question").onfocus = () => law(false);
+$("ai").onchange = () => { cur().ai = $("ai").checked; bar(); };
 const started = () => !$("item").classList.contains("hidden");
 const go = (k) => { st.i = Math.max(0, Math.min(D.items.length - 1, k)); show(); scrollTo(0, 0); };
 $("prev").onclick = () => started() && go(st.i - 1);
@@ -168,7 +206,7 @@ $("export").onclick = () => {
   if (!started()) { $("msg").textContent = "Chưa bắt đầu viết."; return; }
   const questions = D.items.filter(ready).map((it) => {
     const c = st.v[it.sid];
-    return { sid: it.sid, question: c.q.trim(), note: c.note.trim(), answers: c.a.map((a, k) => ({ as_of: it.dates[k], answer: a.t.trim(), gold_units: a.g, numbers: a.n })) };
+    return { sid: it.sid, question: c.q.trim(), note: c.note.trim(), ai: !!c.ai, answers: c.a.map((a, k) => ({ as_of: it.dates[k], answer: a.t.trim(), gold_units: a.g, numbers: a.n })) };
   });
   const half = D.items.filter((it) => !ready(it) && st.v[it.sid] && st.v[it.sid].q.trim()).length;
   if (half && !confirm(half + " câu còn viết dở sẽ không được xuất. Tiếp tục?")) return;
@@ -181,7 +219,7 @@ $("load").onchange = async (e) => {
     const o = JSON.parse(await e.target.files[0].text());
     if (o.form_sha256 !== D.form_sha256) throw new Error("bản lưu thuộc phiếu khác");
     if (!confirm("Nạp " + o.questions.length + " câu? Câu trùng sẽ bị thay.")) return;
-    for (const q of o.questions) st.v[q.sid] = { q: q.question, note: q.note, a: q.answers.map((a) => ({ t: a.answer, g: a.gold_units, n: a.numbers })) };
+    for (const q of o.questions) st.v[q.sid] = { q: q.question, note: q.note, ai: !!q.ai, a: q.answers.map((a) => ({ t: a.answer, g: a.gold_units, n: a.numbers })) };
     st.name = o.nguoi_viet; st.self = o.tu_viet; $("name").value = st.name; $("self").checked = st.self; save();
     if (started()) show(); else start();
   } catch (err) { alert("Không nạp được: " + err.message); }

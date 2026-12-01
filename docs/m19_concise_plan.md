@@ -67,3 +67,21 @@ Hạn chế:
 - Gợi ý đa bước lấy từ cạnh DAN_CHIEU/BI_XU_PHAT nên thiên vị hệ thống dùng đồ thị.
 - Một người viết, là người làm hệ thống; người viết thấy sẵn điều khoản nên câu hỏi gần văn bản hơn câu
   hỏi thật.
+
+## Lần nộp phần dev thứ nhất (01/12/2026) — không dùng để chọn cấu hình
+
+32 câu (34 dòng), sha256 `9220f051…`, giữ nguyên ở máy người viết, không nhập. Lý do: câu hỏi bám văn
+bản quá sát nên không phân biệt được cấu hình.
+
+| | Lần 1 | dev cũ | test |
+| --- | --- | --- | --- |
+| Âm tiết chép liền từ gold (trung vị) | 14,5 | 6 | 5 |
+| Câu chép liền từ 10 âm tiết | 76% | 16% | 10% |
+| Độ dài câu hỏi (trung vị, chữ) | 46 | 28 | 28 |
+| BM25 hạng 1 trúng gold | 88% | 61% | 60% |
+
+Một câu sai số bị validator chặn (`muc_phat-05`). Người viết chọn viết lại. Phiếu được siết **trước khi
+có kết quả GPU**: không nhận câu chép liền từ 10 âm tiết, dài quá 40 chữ, hay nêu số Điều/khoản; câu có
+AI hỗ trợ phải đánh dấu và không được nhập làm câu người viết. Ba ngưỡng là quy tắc chung, không nhắm
+câu nào; gợi ý điều khoản không đổi. Hệ quả: dùng BM25 để quyết định loại lần 1 nên tập viết lại có thể
+khó hơn với BM25 so với tập tự nhiên.

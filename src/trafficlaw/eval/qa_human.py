@@ -300,6 +300,8 @@ class HQuestion(BaseModel):
     question: str
     answers: list[HAnswer] = Field(min_length=1, max_length=2)
     note: str = ""
+    ai: bool = False
+    """Người viết đánh dấu có AI hỗ trợ ⇒ không được ghi là câu người viết (không nhập)."""
 
 
 class HFile(BaseModel):
@@ -329,6 +331,8 @@ def to_items(f: HFile, form: Mapping[str, Any], tier_of: Callable[[str], str | N
         raise HumanFileError(f"trùng mã {dup}")
     rows: list[dict] = []
     for q in f.questions:
+        if q.ai:
+            continue
         it = by.get(q.sid)
         if it is None:
             raise HumanFileError(f"{q.sid} không có trong phiếu")
@@ -364,6 +368,13 @@ def to_items(f: HFile, form: Mapping[str, Any], tier_of: Callable[[str], str | N
     return rows
 
 
+COPY_LIMIT, WORD_LIMIT = 10, 40
+"""Cùng ngưỡng với phiếu (``question_form.html``): câu người dân hỏi, không chép luật."""
+_REF_RE = re.compile(
+    r"(?<![^\W_])(?:điều|khoản)\s+\d|(?<![^\W_])điểm\s+[a-zđ](?![^\W_])|\d+/\d{4}/", re.I
+)
+
+
 def _syl(t: str) -> list[str]:
     return re.findall(r"[^\W_]+", unicodedata.normalize("NFC", t).lower())
 
@@ -389,7 +400,7 @@ def check(
     other_questions: Sequence[str],
     cfg: ValidateConfig,
     *,
-    copy_limit: int = 10,
+    copy_limit: int = COPY_LIMIT,
 ) -> ValidateResult:
     """Validator M9 + gần trùng câu đã có (test/train/val/dev/phần kia) + chép nguyên văn."""
     res = validate_items(rows, "test", store, replace(cfg, targets=None))
@@ -404,8 +415,12 @@ def check(
         base = it.pair_id or it.qid
         if (n := longest_copy(it.question, text.get(base, ""))) >= copy_limit:
             res.issues.append(
-                Issue("warning", "chep_nguyen_van", it.qid, f"{n} âm tiết liền trùng văn bản")
+                Issue("error", "chep_nguyen_van", it.qid, f"{n} âm tiết liền trùng văn bản")
             )
+        if len(it.question.split()) > WORD_LIMIT:
+            res.issues.append(Issue("error", "cau_hoi_dai", it.qid, "quá dài"))
+        if _REF_RE.search(it.question):
+            res.issues.append(Issue("error", "neu_dieu_khoan", it.qid, "nêu số Điều/khoản"))
     return res
 
 
