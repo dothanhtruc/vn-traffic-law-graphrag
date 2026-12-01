@@ -1,0 +1,69 @@
+# M19 — Trả lời gọn, bỏ nguồn bổ sung, câu hỏi người viết (kế hoạch ghi trước khi đo)
+
+Ghi ngày 01/12/2026, **chưa chạy GPU**. Test không dùng để chỉnh.
+
+## Giả thuyết
+
+Trên 67 câu dev có gold (bản verify2): 37 câu judge chưa cho đúng hoàn toàn, 25 câu trong đó đã đủ
+gold; 31/37 câu bị ghi có nội dung sai hoặc thừa. Câu 1–2 ý đúng 18/24, 5 ý trở lên đúng 12/38. Đây là
+tương quan: câu đa bước vừa dài vừa khó, judge gộp "thừa nhưng đúng luật" vào "sai".
+
+## Biến thể (mỗi biến thể đổi đúng một thứ so với `base`)
+
+| Run | Cấu hình | Khác |
+| --- | --- | --- |
+| `m19-dev-base` | `answer_verify2.yaml` | G của M14 + hậu kiểm v2 (gồm bỏ mã nguồn thô, bản 01/12) |
+| `m19-dev-concise` | `answer_concise.yaml` | prompt `answer_concise` (chỉ khác quy tắc 2) |
+| `m19-dev-noextra` | `answer_noextra.yaml` | `max_graph_extra: 0` |
+
+Dry-run: 115 câu/lượt, khoảng 0,05 giờ GPU mỗi lượt sinh. Ý tưởng `noextra` một phần đến từ kết quả
+test M14 ("đủ con số" của G thấp hơn B3, không có ý nghĩa thống kê) và dev M18.
+
+## Tiêu chí quyết định
+
+Ba lượt cùng máy, cùng phiên, cache LLM rỗng, mỗi lượt một lần. Tập đo: 75 câu dev, 40 câu ngoài phạm
+vi, và phần dev người viết nếu đã có (báo riêng và gộp). So từng câu với `base`.
+
+- **Hợp lệ**: không `error`, không lượt sửa số lỗi, judge chấm đủ.
+- **Giữ concise** nếu cả năm điều đúng: (1) số câu judge tăng trừ giảm ≥ 5; (2) tổng citation recall
+  giảm không quá 2,0; (3) số câu đủ con số giảm không quá 1; (4) từ chối đúng câu ngoài phạm vi giảm
+  không quá 1; (5) câu có gold bị từ chối nhầm tăng không quá 1. Điều 2, 3, 5 chặn việc "ngắn" mà mất
+  nội dung, vì judge có thể thiên vị câu ngắn.
+- **Giữ noextra** nếu: tăng trừ giảm ≥ 2; đủ con số giảm không quá 0; citation recall giảm không quá
+  1,0; từ chối đúng giảm không quá 1.
+- Cả hai đạt thì chạy thêm một lượt gộp và so với biến thể tốt hơn (tăng trừ giảm ≥ 0). Không biến thể
+  nào đạt thì giữ `base`. Không chỉnh prompt rồi chạy lại trên cùng tập.
+
+Mức nhiễu đã biết: sinh lại cùng cấu hình trên máy khác đổi 3 điểm judge trong 115 câu. Dev nhỏ và judge
+khớp người ở mức vừa phải, nên tiêu chí chọn cấu hình chứ không chứng minh ý nghĩa thống kê.
+
+## Câu hỏi người viết
+
+`scripts.human_questions export` sinh hai phiếu HTML chạy không mạng (`data/qa/human/`), chỉ gợi ý điều
+khoản; câu hỏi, đáp án, gold do người viết, không dùng AI.
+
+| | dev | khoá |
+| --- | --- | --- |
+| Gợi ý / cần | 39 / 30 | 77 / 60 |
+| Mục đích | chọn cấu hình | đo **một lần** ở lượt test cuối |
+| Điều khoản đã train (M14) | 0 | 0 |
+| Chạm gold test | 0 | 215/347 ô |
+| Chạm gold dev | 116/195 ô | 0 |
+| Chung giữa hai phần | 0 | 0 |
+
+Đếm bằng script kiểm độc lập, trên mọi ô gold người viết có thể chọn (gồm chế tài nối ngoài đoạn).
+
+- Vì sao phải sạch train: positive của fine-tune phủ 2.545 điều khoản; hỏi vào đó thì G được lợi so với
+  A3, B2, B3. Chỉ 778/3.127 đoạn hiện hành là sạch, phần lớn vì chính là gold test/dev.
+- Phần khoá: file người viết do người viết giữ, không commit, không đưa cho Claude; `check` in số câu,
+  mã lỗi và sha256 mà không in nội dung. Nên ghi lại sha256 trước lượt đo cuối.
+- `import` bỏ câu lỗi validator, không sửa câu nào; phần khoá đòi `--unlock`.
+
+Hạn chế:
+
+- Hầu hết câu chế tài và **toàn bộ** câu đa bước, so sánh của phần khoá nằm trên điều khoản gold của
+  test: câu hỏi mới nhưng không độc lập với test về điều khoản.
+- So sánh thiếu điều khoản sạch: dev 0/5, khoá 4/12 gợi ý. Phần dev chỉ có 2 gợi ý theo thời điểm.
+- Gợi ý đa bước lấy từ cạnh DAN_CHIEU/BI_XU_PHAT nên thiên vị hệ thống dùng đồ thị.
+- Một người viết, là người làm hệ thống; người viết thấy sẵn điều khoản nên câu hỏi gần văn bản hơn câu
+  hỏi thật.

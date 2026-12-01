@@ -8,6 +8,7 @@ Sửa các lỗi của M12/M13 tìm thấy khi chẩn đoán trên dev + val (kh
   vi phạm ``nhan_bang_ma``;
 - số + đơn vị chép nguyên văn từ nguồn được trích của chính ý → đổi thành mã ``{N#}``, chỉ khi bảng
   con số của các nguồn đó có **đúng một** mã khớp cả giá trị lẫn đơn vị;
+- mã nguồn thô ("S1/1", "(theo S1/a)") trong văn bản → bỏ (bản 01/12/2026);
 - năm nêu nguyên văn trong nguồn ("Bộ luật … năm 2015") không phải vi phạm;
 - lượt sửa viết lại cả những ý không vi phạm → giữ bản gốc của các ý đó (``keep_clean_parts``);
 - kết luận nêu con số của nguồn không được ý nào còn lại trích → bỏ câu đó (trước đây chỉ gắn cờ).
@@ -66,11 +67,22 @@ _FRACTION_RE = re.compile(rf"(?<![\d/])\d+/\d+(?={_QTY_UNIT})", re.I)
 """Lỗ hổng M12: "1/3 năm" bị hiểu là số hiệu văn bản."""
 _RANGE_BEFORE_RE = re.compile(r"(?:đến|tới|[-–])\s*$", re.I)
 _RANGE_AFTER_RE = re.compile(r"\s*(?:đến|tới|[-–])(?![\wÀ-ỹ])", re.I)
+_SREF = r"S\d+(?:/[KkDd]?\d*[a-zđ]?\d*)*"
+_SOURCE_PAREN_RE = re.compile(
+    rf"\s*[(\[]\s*(?:theo\s+|xem\s+|nguồn\s+)?{_SREF}(?:\s*[,;]\s*{_SREF})*\s*[)\]]", re.I
+)
+_SOURCE_TAIL_RE = re.compile(rf"([.;])\s+{_SREF}(?:\s*[,;]\s*{_SREF})*\s*\.?\s*$")
 _YEAR_TEXT_RE = re.compile(r"\bnăm\s+(\d{4})\b", re.I)
 
 
 def strip_markers(text: str) -> str:
     return text.replace("⟦", "").replace("⟧", "")
+
+
+def strip_source_codes(text: str) -> str:
+    """Bỏ mã nguồn thô LLM viết vào văn bản: trong ngoặc ("(theo S1/a)", "[S2]") hoặc đứng cuối câu
+    ("… Điều 13. S1/1"). Mã nằm giữa câu (thành phần ngữ pháp) giữ nguyên."""
+    return _SOURCE_TAIL_RE.sub(r"\1", _SOURCE_PAREN_RE.sub("", text)).strip()
 
 
 def years_in(texts: Iterable[str]) -> set[int]:
@@ -235,6 +247,7 @@ __all__ = [
     "filter_issues",
     "resolve_citation_v2",
     "strip_markers",
+    "strip_source_codes",
     "substitute_numbers",
     "support",
     "years_in",

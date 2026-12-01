@@ -21,6 +21,7 @@ from trafficlaw.verify.v2 import (
     filter_issues,
     resolve_citation_v2,
     strip_markers,
+    strip_source_codes,
     substitute_numbers,
     support,
     years_in,
@@ -228,3 +229,45 @@ def test_no_validity_filter_keeps_out_of_effect_flag(mini_store) -> None:
     assert (a2.status, a2.valid) == ("het_hieu_luc_khong_loc", True)
     g = resolve_citation_v2("S1/D6", SRC, mini_store, old, validity_filter=True, **kw)
     assert not g.valid
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("Điều 13 của Luật này. S1/1", "Điều 13 của Luật này."),
+        ("bị phạt {N1} (theo S1/a).", "bị phạt {N1}."),
+        ("Phạt (theo S1, S2/K3/a).", "Phạt."),
+        ("[S2] Phạt {N1}.", "Phạt {N1}."),
+        ("Theo S1, mức phạt {N1}.", "Theo S1, mức phạt {N1}."),
+        ("Đường cao tốc (CT.01).", "Đường cao tốc (CT.01)."),
+        ("Mẫu (S) 2", "Mẫu (S) 2"),
+    ],
+)
+def test_raw_source_codes_are_removed_only_when_detached(text: str, want: str) -> None:
+    assert strip_source_codes(text) == want
+
+
+def test_concise_prompt_differs_from_answer_only_in_rule_2() -> None:
+    from trafficlaw.llm.prompt_loader import load_prompt
+
+    def split(name: str) -> tuple[str, str]:
+        t = load_prompt(name).text
+        i, j = t.index("2. `points`"), t.index("**Mỗi ý phải có ít nhất một nguồn**")
+        return t[:i], t[j:]
+
+    assert split("answer") == split("answer_concise")
+
+
+@pytest.mark.parametrize("name", ["concise", "noextra"])
+def test_m19_variants_change_exactly_one_thing(name: str) -> None:
+    d = ROOT / "configs/dev_tuning"
+    a = load_answer_config(d / "answer_verify2.yaml").behaviour_dump()
+    b = load_answer_config(d / f"answer_{name}.yaml").behaviour_dump()
+    flat = lambda x, p="": (  # noqa: E731
+        {k2: v2 for k, v in x.items() for k2, v2 in flat(v, f"{p}{k}.").items()}
+        if isinstance(x, dict)
+        else {p: x}
+    )
+    fa, fb = flat(a), flat(b)
+    diff = {k for k in fa | fb if fa.get(k) != fb.get(k)}
+    assert diff == {"concise": {"prompt."}, "noextra": {"context.max_graph_extra."}}[name]

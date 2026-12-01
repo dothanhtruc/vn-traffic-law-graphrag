@@ -71,6 +71,7 @@ from trafficlaw.verify.v2 import (
     filter_issues,
     resolve_citation_v2,
     strip_markers,
+    strip_source_codes,
     substitute_numbers,
     years_in,
 )
@@ -143,7 +144,7 @@ class AnswerConfig(BaseModel):
         if not self.context.extra_by_seed_rank:
             del d["context"]["extra_by_seed_rank"]
         if self.verify_v2:
-            d["verify_v2"] = "2026-11-30"  # đổi quy tắc v2 ⇒ đổi chuỗi này
+            d["verify_v2"] = "2026-12-01"  # đổi quy tắc v2 ⇒ đổi chuỗi này
         return d
 
 
@@ -585,7 +586,7 @@ def scan_numbers_v2(
     viol: dict[str, list[NumberIssue]] = {}
 
     def fix(where: str, text: str, sids: set[str]) -> tuple[str, list[str]]:
-        text = strip_markers(text)
+        text = strip_source_codes(strip_markers(text))
         text, added = substitute_numbers(text, scan(text), table.values(), sids)
         if iss := scan(text):
             viol[where] = iss

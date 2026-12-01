@@ -436,6 +436,8 @@ Ba giai đoạn độc lập: `retrieve` (không gọi LLM sinh câu trả lời
 
 **Hậu kiểm v2** (M18, 30/11/2026, `verify/v2.py`, `docs/m18_verify_v2.md`): hai cờ tắt mặc định `verify_v2` và `context.extra_by_seed_rank` (tắt ⇒ `prompt_hash` và hành vi M12–M14 giữ nguyên); bật bằng `configs/dev_tuning/answer_{verify2,m18}.yaml`. Đổi quy tắc v2 ⇒ đổi chuỗi phiên bản trong `behaviour_dump`. Không tự thay số tiền/điểm từ văn bản. `scripts.verify_replay --root R --run … --config … --answer-config …` chạy lại hậu kiểm trên phản hồi đã ghi (không GPU). Chỉ bật mặc định sau khi đo trên dev có judge và người dùng duyệt.
 
+**M19** (01/12/2026, `docs/m19_concise_plan.md`): biến thể `answer_concise` / `answer_noextra` và tiêu chí **ghi trước khi đo**; câu hỏi người viết qua `scripts.human_questions export|check|import` (`eval/qa_human.py`, `eval/question_form.html`). Chỉ người viết; Claude/LLM không viết, sửa hay gợi ý câu hỏi. Mọi gold phải ngoài positive fine-tune M14. Phần `khoa`: Claude **không đọc** file, không commit, chỉ chạy `check` (không in nội dung); mở bằng `import --unlock` ở lượt test cuối khi người dùng yêu cầu.
+
 ## 11. LLM providers
 
 - Interface chung `LLMClient.generate(messages, *, json_schema=None) -> LLMResult` trong `llm/client.py` (provider ở `llm/providers/`); có `FakeClient` cấu hình được chuỗi phản hồi (ok / 429 / 500 / quota_exhausted / JSON lỗi) cho test.
