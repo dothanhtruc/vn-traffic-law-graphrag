@@ -120,6 +120,8 @@ def pick(
             break
         if s.qtype in ("da_buoc", "so_sanh") and len(s.chunks) < 2:
             continue  # đích là Phụ lục / không có đoạn thứ hai để đọc
+        if any(not c.covers(d) for d, cs in _dates_chunks(s) for c in cs):
+            continue  # đoạn thứ hai của đa bước có thể đã hết hiệu lực (lỗi lập gợi ý của M9)
         us = _units(s, gv)
         if not all(ok(u) for u in us) or any(touches(u, used) for u in us):
             continue

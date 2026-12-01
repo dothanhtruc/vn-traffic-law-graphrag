@@ -85,3 +85,17 @@ có kết quả GPU**: không nhận câu chép liền từ 10 âm tiết, dài 
 AI hỗ trợ phải đánh dấu và không được nhập làm câu người viết. Ba ngưỡng là quy tắc chung, không nhắm
 câu nào; gợi ý điều khoản không đổi. Hệ quả: dùng BM25 để quyết định loại lần 1 nên tập viết lại có thể
 khó hơn với BM25 so với tập tự nhiên.
+
+## Lần nộp phần dev thứ hai (02/12/2026) — chưa nhập
+
+37 câu (39 dòng), sha256 `4e6d09db…`, người viết khai không có câu nào dùng AI. Chép liền từ gold: trung
+vị 5 âm tiết, 0% từ 10 trở lên; dài trung vị 30 chữ; BM25 hạng 1 trúng gold 67%. Claude đọc đối chiếu
+trước khi có kết quả GPU, đề nghị loại 12 câu (2 câu bị validator chặn); không sửa câu nào. Chờ người
+viết quyết định.
+
+**Lỗi lập gợi ý của M9** (phát hiện khi đối chiếu): với gợi ý đa bước, đoạn thứ hai lấy từ bảng gồm cả
+trạng thái đã hết hiệu lực. Ảnh hưởng: phiếu dev 1 gợi ý (`da_buoc-09`, TT79 Đ4 K3 bãi bỏ từ
+01/03/2025), phiếu khoá 0. Trong gợi ý nháp test có 7, một gợi ý thành câu test (`t4-da_buoc-013`); dev
+cũ có 4, hai gợi ý thành câu (`tD-da_buoc-008`, `-022`). Đối chiếu: đáp án cả ba câu không lấy từ đoạn
+hết hiệu lực, gold đều còn hiệu lực ⇒ không đổi test, không đổi số đã báo. Phiếu mới bỏ các gợi ý này
+(có test); phiếu đã phát giữ nguyên để không mất bài đang viết.

@@ -214,3 +214,22 @@ def test_ai_assisted_questions_are_not_imported_as_human(form, store) -> None:
     f = _file()
     f["questions"][0]["ai"] = True
     assert to_items(HFile.model_validate(f), form, GraphView(store).tier_of) == []
+
+
+def test_suggestion_with_expired_passage_is_skipped(store, monkeypatch) -> None:
+    """M9: đoạn thứ hai của gợi ý đa bước có thể đã hết hiệu lực tại ngày hỏi."""
+    from dataclasses import replace
+
+    import trafficlaw.eval.qa_human as m
+
+    live = [c for c, _ in representative_chunks(list(iter_chunks(store)), D)]
+    a, b = live[0], next(c for c in live if c.dieu_id != live[0].dieu_id)
+    old = replace(b, effective_to=date(2025, 2, 28))
+
+    def run(second):
+        s = Suggestion("x", "da_buoc", "A", [a, second], [D], None, "", [a.unit_id])
+        monkeypatch.setattr(m, "plan_suggestions", lambda *_: ([s], {}))
+        return m.pick(store, "da_buoc", 1, lambda _u: True, set(), m.PlanConfig())
+
+    assert len(run(b)) == 1
+    assert run(old) == []
