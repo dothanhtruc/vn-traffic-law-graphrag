@@ -116,9 +116,9 @@ limitations:
   - {module: M5, title: Dẫn chiếu, source: claude_md,
      start: "Vấn đề đã biết: TT35 ghi số La Mã sai"}
   - {module: M9, title: Nháp câu test do LLM viết, source: claude_md,
-     start: "**Hạn chế phải nêu trong đồ án**: câu test có nháp do LLM viết"}
+     start: "**Hạn chế phải nêu trong báo cáo**: câu test có nháp do LLM viết"}
   - {module: M9, title: "Nhập tự động nháp (giai đoạn đầu, số câu sau đó đã đổi)",
-     source: claude_md, start: "**Hạn chế phải nêu trong đồ án**: 273 câu test",
+     source: claude_md, start: "**Hạn chế phải nêu trong báo cáo**: 273 câu test",
      end: "chưa đủ 500 câu và hạn mức."}
   - {module: M10, title: Tập đo, source: doc_m10, start: "Tập đo: val"}
   - {module: M11, title: Truy hồi (docs), source: doc_m11, start: "**Hạn chế**: câu val/train"}
@@ -137,9 +137,9 @@ limitations:
   - {module: M13, title: Graph expand và từ chối trên dev, source: claude_md,
      start: "không đổi cấu hình nào. Expand đưa gold", end: "liên kết đồ thị."}
   - {module: M8, title: Trích xuất thực thể, source: claude_md,
-     start: "**Hạn chế phải nêu trong đồ án**: regex, hậu kiểm"}
+     start: "**Hạn chế phải nêu trong báo cáo**: regex, hậu kiểm"}
   - {module: M9, title: Tập test, source: claude_md,
-     start: "**Hạn chế phải nêu trong đồ án**: không câu test nào do người viết hay sửa"}
+     start: "**Hạn chế phải nêu trong báo cáo**: không câu test nào do người viết hay sửa"}
   - {module: M9, title: Tập test (dùng lại unit), source: claude_md,
      start: "Hạn chế thêm: câu dùng lại unit", end: "trong test."}
   - {module: M10, title: Chọn embedding, source: claude_md,
@@ -157,7 +157,7 @@ limitations:
   - {module: M15, title: Demo, source: claude_md,
      start: "**Hạn chế demo (M15)**"}
   - {module: LLM, title: Model tự host, source: claude_md,
-     start: "Hạn chế ghi trong đồ án: model mở"}
+     start: "Hạn chế ghi trong báo cáo: model mở"}
 
 # Mọi chữ "Hạn chế" (ngoài tiêu đề) trong các file này phải nằm trong một đoạn trích ở trên hoặc
 # trong danh sách loại; thiếu ⇒ ghi vào báo cáo + section_errors (--strict thất bại).
