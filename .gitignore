@@ -58,3 +58,11 @@ data/train/
 
 # M15: cache phát lại, đánh giá của người xem, số đo demo
 data/demo/
+
+# M19: câu người viết; phần khoá không bao giờ commit trước lượt đo cuối
+data/qa/human/*.html
+data/qa/human/cau_*
+data/qa/human/khoa.jsonl
+
+# Báo cáo sinh ra có tên người chấm tay — không commit (sinh lại bằng scripts.report)
+reports/

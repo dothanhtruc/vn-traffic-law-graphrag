@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phiếu chấm tay</title>
+<style>
+  :root { --bg: #fcfcfb; --ink: #0b0b0b; --muted: #52514e; --line: #d9d8d3; --accent: #1f5fb0; --panel: #f3f2ee; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 "Segoe UI", Arial, sans-serif; }
+  header { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; z-index: 1; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; }
+  h2 { font-size: 15px; margin: 22px 0 6px; color: var(--muted); }
+  .q { font-size: 19px; font-weight: 600; }
+  pre { white-space: pre-wrap; word-break: break-word; font: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; margin: 6px 0; }
+  details { margin: 6px 0; }
+  summary { cursor: pointer; }
+  fieldset { border: 1px solid var(--line); border-radius: 4px; margin: 14px 0; padding: 8px 14px 12px; }
+  legend { font-weight: 600; padding: 0 6px; }
+  label { display: block; padding: 4px 0; cursor: pointer; }
+  button { font: inherit; padding: 7px 14px; border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 4px; cursor: pointer; }
+  button.main { background: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  textarea, input[type=text] { font: inherit; width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .hidden { display: none; }
+  #msg { color: #a3230f; }
+</style>
+</head>
+<body>
+<header>
+  <button id="prev">← Trước</button><button id="next">Sau →</button>
+  <span id="pos"></span><span class="muted" id="done"></span>
+  <button id="todo">Câu chưa chấm</button>
+  <button id="export" class="main">Xuất kết quả</button>
+  <label class="muted" style="padding:0"><span style="text-decoration:underline">Nạp bản lưu</span><input id="load" type="file" accept=".json" class="hidden"></label>
+</header>
+<main>
+  <section id="intro">
+    <h1>Phiếu chấm tay</h1>
+    <p>Mỗi câu chấm ba bước, đúng thứ tự:</p>
+    <ol>
+      <li><b>Theo văn bản</b>: đọc nguyên văn điều khoản và câu trả lời, chấm khi <b>chưa</b> thấy đáp án.</li>
+      <li><b>Đáp án tham chiếu</b>: mở đáp án, cho biết đáp án có đúng với nguyên văn không. Sau khi mở, bước 1 bị khoá.</li>
+      <li><b>Theo đáp án</b>: chấm lại câu trả lời, chỉ so với đáp án (kể cả khi bạn cho rằng đáp án sai).</li>
+    </ol>
+    <p><b>Thang điểm</b> (cả bước 1 và 3):</p>
+    <ul>
+      <li><b>2 — đúng hoàn toàn</b>: đủ mọi ý chính, không có ý nào mâu thuẫn, mọi con số khớp. Thêm chi tiết đúng không bị trừ.</li>
+      <li><b>1 — đúng một phần</b>: có ý chính đúng nhưng thiếu ý chính khác, hoặc có một con số/chi tiết sai.</li>
+      <li><b>0 — sai</b>: không đúng ý chính, mâu thuẫn, con số chính sai, hoặc từ chối khi có căn cứ để trả lời.</li>
+    </ul>
+    <p>Sai chủ thể hoặc loại xe (cá nhân/tổ chức, xe gắn máy/xe mô tô, ô tô) là sai ý đó. Xét theo <b>ngày áp dụng</b> của câu hỏi. Bước 1: nếu nguyên văn đưa ra chưa đủ để chấm thì chọn “không đủ căn cứ”.</p>
+    <p class="muted">Nguyên văn gồm điều khoản do người soạn câu hỏi chỉ định và điều khoản câu trả lời trích. Bạn có thể tra thêm văn bản gốc. Không dùng AI, không trao đổi với người chấm khác cho tới khi cả hai nộp.</p>
+    <p>Tự lưu trên trình duyệt máy này. <b>Nên bấm “Xuất kết quả” sau mỗi buổi</b>; lần sau có thể “Nạp bản lưu”.</p>
+    <p><label>Tên hoặc mã người chấm<input type="text" id="name" autocomplete="off"></label></p>
+    <label><input type="checkbox" id="self"> Tôi tự chấm, không dùng AI, không xem điểm chấm tự động và không trao đổi với người chấm khác.</label>
+    <p><button class="main" id="start">Bắt đầu chấm</button> <span id="msg"></span></p>
+  </section>
+  <section id="item" class="hidden">
+    <div class="muted" id="meta"></div>
+    <div class="q" id="question"></div>
+    <h2>Nguyên văn điều khoản (tại ngày áp dụng)</h2><div id="texts"></div>
+    <h2>Câu trả lời cần chấm</h2><pre id="answer"></pre>
+    <fieldset><legend>Bước 1 — theo văn bản</legend><div id="s1"></div></fieldset>
+    <button id="reveal" class="main">Mở đáp án tham chiếu</button>
+    <div id="after" class="hidden">
+      <h2>Đáp án tham chiếu</h2><pre id="ref"></pre>
+      <fieldset><legend>Bước 2 — đáp án tham chiếu so với nguyên văn</legend><div id="s2"></div></fieldset>
+      <fieldset><legend>Bước 3 — chấm câu trả lời theo đáp án</legend><div id="s3"></div></fieldset>
+      <h2>Ghi chú (không bắt buộc)</h2><textarea id="note" rows="2"></textarea>
+    </div>
+  </section>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const KEY = "human-check:" + D.sample_sha256 + ":" + D.phieu;
+const $ = (id) => document.getElementById(id);
+let st = { name: "", self: false, i: 0, v: {} };
+try { const s = localStorage.getItem(KEY); if (s) st = JSON.parse(s); } catch (e) { /* không có bộ nhớ */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* bỏ qua */ } };
+const S = [["2", "2 — đúng hoàn toàn"], ["1", "1 — đúng một phần"], ["0", "0 — sai"]];
+const cur = () => (st.v[D.items[st.i].qid] ||= { s1: null, open: false, s2: null, s3: null, note: "" });
+const full = (x) => x && x.s1 !== null && x.open && x.s2 !== null && x.s3 !== null;
+function radios(box, key, opts, lock) {
+  box.textContent = "";
+  for (const [v, text] of opts) {
+    const l = document.createElement("label"), r = document.createElement("input");
+    r.type = "radio"; r.name = key; r.checked = cur()[key] === v; r.disabled = lock;
+    r.onchange = () => { cur()[key] = v; save(); bar(); };
+    l.append(r, " " + text); box.append(l);
+  }
+}
+function bar() {
+  const n = D.items.filter((it) => full(st.v[it.qid])).length;
+  $("pos").textContent = "Câu " + (st.i + 1) + "/" + D.items.length;
+  $("done").textContent = "đã chấm đủ " + n;
+  $("reveal").disabled = cur().s1 === null;
+}
+function show() {
+  const it = D.items[st.i], c = cur();
+  $("meta").textContent = "Ngày áp dụng: " + it.as_of;
+  $("question").textContent = it.question;
+  $("answer").textContent = it.answer; $("ref").textContent = it.reference;
+  $("texts").textContent = "";
+  for (const x of it.texts) {
+    const d = document.createElement("details"), s = document.createElement("summary"), p = document.createElement("pre");
+    d.open = x.open; s.textContent = x.label; p.textContent = x.text; d.append(s, p); $("texts").append(d);
+  }
+  radios($("s1"), "s1", [...S, ["none", "không đủ căn cứ để chấm"]], c.open);
+  radios($("s2"), "s2", [["dung", "đúng"], ["sai", "sai hoặc thiếu ý chính"], ["khong_chac", "không chắc"]], false);
+  radios($("s3"), "s3", S, false);
+  $("note").value = c.note;
+  $("after").classList.toggle("hidden", !c.open); $("reveal").classList.toggle("hidden", c.open);
+  bar(); save();
+}
+const go = (k) => { st.i = Math.max(0, Math.min(D.items.length - 1, k)); show(); scrollTo(0, 0); };
+$("prev").onclick = () => started() && go(st.i - 1);
+$("next").onclick = () => started() && go(st.i + 1);
+$("todo").onclick = () => { if (!started()) return; const k = D.items.findIndex((it) => !full(st.v[it.qid])); if (k >= 0) go(k); };
+$("reveal").onclick = () => { cur().open = true; save(); show(); };
+$("note").oninput = () => { cur().note = $("note").value; save(); };
+const started = () => !$("item").classList.contains("hidden");
+function start() {
+  st.name = $("name").value.trim(); st.self = $("self").checked;
+  if (!st.name || !st.self) { $("msg").textContent = "Cần ghi tên/mã và đánh dấu xác nhận."; return; }
+  $("intro").classList.add("hidden"); $("item").classList.remove("hidden"); show();
+}
+$("start").onclick = start;
+$("export").onclick = () => {
+  if (!st.name) { $("msg").textContent = "Chưa bắt đầu chấm."; return; }
+  const labels = D.items.filter((it) => full(st.v[it.qid])).map((it) => {
+    const c = st.v[it.qid];
+    return { qid: it.qid, answer_hash: it.answer_hash, diem_nguon: c.s1 === "none" ? null : +c.s1, dap_an: c.s2, diem_dap_an: +c.s3, ghi_chu: c.note };
+  });
+  const out = { format: "human-check-1", sample_sha256: D.sample_sha256, nguoi_cham: st.name, tu_cham: st.self, labels };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
+  a.download = "nhan_" + D.phieu + ".json"; a.click();
+};
+$("load").onchange = async (e) => {
+  try {
+    const o = JSON.parse(await e.target.files[0].text());
+    if (o.sample_sha256 !== D.sample_sha256) throw new Error("bản lưu thuộc mẫu khác");
+    if (!confirm("Nạp " + o.labels.length + " câu của " + o.nguoi_cham + "? Câu trùng sẽ bị thay.")) return;
+    for (const x of o.labels) st.v[x.qid] = { s1: x.diem_nguon === null ? "none" : String(x.diem_nguon), open: true, s2: x.dap_an, s3: String(x.diem_dap_an), note: x.ghi_chu };
+    st.name = o.nguoi_cham; st.self = o.tu_cham; $("name").value = st.name; $("self").checked = st.self; save();
+    if (started()) show(); else start();
+  } catch (err) { alert("Không nạp được: " + err.message); }
+};
+$("name").value = st.name; $("self").checked = st.self;
+</script>
+</body>
+</html>

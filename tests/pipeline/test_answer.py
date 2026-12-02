@@ -134,6 +134,64 @@ def test_graph_extras_priority(acfg, rctx, mini_store, mini_catalog) -> None:
     assert any(s.truncated for s in srcs) or len(srcs) < len(r2.hits)
 
 
+def test_graph_extras_by_seed_rank(acfg, rctx, mini_store, mini_catalog) -> None:
+    """M18: nhận chunk có cả nguồn BM25, hạng seed trước điểm rerank, mọi loại câu."""
+    r = rctx.retrieve(Q, D, "G")
+    top = [h.chunk_id for h in r.hits]
+    live = [c.chunk_id for c in mini_catalog.chunks if c.covers(D) and c.chunk_id not in top]
+
+    def item(cid: str, seed: str, score: float) -> PoolItem:
+        ch = mini_catalog.get(cid)
+        return PoolItem(
+            chunk_id=cid,
+            unit_id=ch.unit_id,
+            effective_from=ch.effective_from,
+            effective_to=ch.effective_to,
+            sources=[
+                SourceInfo(source="bm25", rank=9, score=1.0),
+                SourceInfo(source="graph", edge_type="BI_XU_PHAT", hop=1, seed=seed),
+            ],
+            rerank_score=score,
+        )
+
+    pool = [
+        item(live[0], top[1], 9.0),
+        item(live[1], top[0], -9.0),
+        item(live[2], "ngoai-top", 9.0),
+    ]
+    an = r.analysis.model_copy(update={"question_type": "dinh_nghia"})
+    r2 = r.model_copy(update={"pool": pool, "analysis": an})
+    old = acfg.context
+    new = old.model_copy(update={"extra_by_seed_rank": True, "max_graph_extra": 2})
+    assert pick_graph_extras(r2, mini_catalog, mini_store, old) == []
+    assert pick_graph_extras(r2, mini_catalog, mini_store, new) == [
+        (live[1], "BI_XU_PHAT"),
+        (live[0], "BI_XU_PHAT"),
+    ]
+    one = new.model_copy(update={"max_graph_extra": 1})
+    assert len(pick_graph_extras(r2, mini_catalog, mini_store, one)) == 1
+    off = new.model_copy(update={"max_graph_extra": 0})
+    assert pick_graph_extras(r2, mini_catalog, mini_store, off) == []
+    assert "extra_by_seed_rank" not in acfg.behaviour_dump()["context"]
+    on = acfg.model_copy(update={"context": new}).behaviour_dump()
+    assert on["context"]["extra_by_seed_rank"] is True
+
+
+def test_verify_v2_end_to_end_no_point_left(acfg, rctx, mini_store, mini_catalog) -> None:
+    cfg = acfg.model_copy(update={"verify_v2": True})
+    body = {
+        "status": "answered",
+        "points": [{"text": "Không có căn cứ.", "sources": ["S99"], "numbers": []}],
+        "conclusion": "Kết luận không có nguồn.",
+    }
+    client, _ = _client([ok(json.dumps(body))])
+    res = answer(Q, D, "G", _actx(cfg, rctx, mini_store, mini_catalog, client), qid="v2")
+    assert res.answer_status == "insufficient" and res.points == []
+    assert "Không đưa ra được câu trả lời có căn cứ" in res.answer
+    assert "Kết luận không có nguồn" not in res.answer
+    assert "khong_con_y_nao" in res.verify.flags
+
+
 def test_amendment_note(acfg, rctx, mini_store, mini_catalog) -> None:
     from trafficlaw.pipeline.context import amendment_notes
 
