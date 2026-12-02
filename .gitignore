@@ -60,3 +60,6 @@ data/train/
 data/qa/human/*.html
 data/qa/human/cau_*
 data/qa/human/khoa.jsonl
+
+# Báo cáo sinh ra có tên người chấm tay — không commit (sinh lại bằng scripts.report)
+reports/

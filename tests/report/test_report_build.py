@@ -28,7 +28,7 @@ def _row(qid: str, qt: str, **m: float | None) -> dict[str, Any]:
     }
 
 
-def _summary() -> dict[str, Any]:
+def _rows() -> dict[str, list[dict[str, Any]]]:
     g = [
         _row("q1", "muc_phat", **{"r@5": 1.0, "mrr@10": 1.0, "judge_dung": 1.0, "so_du": 1.0}),
         _row("q2", "muc_phat", **{"r@5": 1.0, "mrr@10": 0.5, "judge_dung": 0.0, "so_du": 1.0}),
@@ -41,6 +41,11 @@ def _summary() -> dict[str, Any]:
         _row("q3", "da_buoc", **{"r@5": 0.0, "mrr@10": 0.0, "judge_dung": 0.0, "so_du": None}),
         _row("q4", "da_buoc", **{"r@5": 0.0, "mrr@10": 0.0, "judge_dung": 0.0, "so_du": 0.0}),
     ]
+    return {"G": g, "A3": a3}
+
+
+def _summary() -> dict[str, Any]:
+    g, a3 = _rows()["G"], _rows()["A3"]
     cfgs = {}
     for name, rows in (("G", g), ("A3", a3)):
         cfgs[name] = {
@@ -77,9 +82,18 @@ def _write(root: Path, rel: str, obj: Any) -> None:
     p.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
 
 
+def _write_run(root: Path, run: str) -> None:
+    _write(root, f"results/{run}/summary.json", _summary())
+    for c, rows in _rows().items():
+        p = root / f"results/{run}/scores_{c}.jsonl"
+        p.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    _write(root, "configs/eval.yaml", {"stats": {"bootstrap": 50, "seed": 42}})
+
+
 def _ctx(root: Path) -> Ctx:
     vars_ = {"run_id": "r1", "variance_run": "v", "dev_run": "d"}
-    return Ctx(store=SourceStore(root=root, specs=parse_specs(CFG["sources"], vars_)), cfg=CFG)
+    cfg = {**CFG, "human_run": None}  # chấm tay cùng run chính (mặc định khi không cấu hình)
+    return Ctx(store=SourceStore(root=root, specs=parse_specs(CFG["sources"], vars_)), cfg=cfg)
 
 
 def _line(md: str, prefix: str, after: str) -> str:
@@ -88,8 +102,11 @@ def _line(md: str, prefix: str, after: str) -> str:
     return next(x for x in tail.splitlines() if x.startswith(prefix))
 
 
-def test_sec_test_numbers_match_hand_computed(tmp_path: Path) -> None:
-    _write(tmp_path, "results/r1/summary.json", _summary())
+def test_sec_test_numbers_match_hand_computed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("trafficlaw.report.robust.sign_flip_p", lambda d, **_k: 0.001)
+    _write_run(tmp_path, "r1")
     ctx = _ctx(tmp_path)
     md = sec_test(ctx)
     ret = _line(md, "| G |", "Truy hồi trên test")
@@ -142,12 +159,12 @@ def test_missing_sources_reported_and_deterministic(tmp_path: Path) -> None:
     man = json.loads((tmp_path / "o1" / "sources.json").read_text(encoding="utf-8"))
     assert all(r["status"] == "missing" for r in man["sources"])
     assert "results/r1" not in text  # run_id mặc định từ cấu hình
-    assert "m14-test" in text
+    assert "m19-test" in text
 
 
 def test_figures_deterministic(tmp_path: Path) -> None:
     pytest.importorskip("matplotlib")
-    _write(tmp_path, "results/m14-test/summary.json", _summary())
+    _write_run(tmp_path, "m19-test")
     r1 = build_report(tmp_path, CFG, out_dir=tmp_path / "o1")
     r2 = build_report(tmp_path, CFG, out_dir=tmp_path / "o2")
     assert r1.figures == ["test_retrieval", "test_answer", "test_diff_forest", "test_r5_by_type"]
@@ -166,7 +183,7 @@ def test_without_matplotlib_figures_are_listed(
     from trafficlaw.report import figures
 
     monkeypatch.setattr(figures, "available", lambda: False)
-    _write(tmp_path, "results/m14-test/summary.json", _summary())
+    _write_run(tmp_path, "m19-test")
     r = build_report(tmp_path, CFG, out_dir=tmp_path / "o")
     assert r.figures == [] and "test_retrieval" in r.skipped_figures
     assert "Hình chưa vẽ" in r.report_path.read_text(encoding="utf-8")
@@ -180,3 +197,94 @@ def test_rerun_only_removes_own_figures(tmp_path: Path) -> None:
     (out / "sources.json").write_text(json.dumps({"figures": {"cu": "sha"}}), encoding="utf-8")
     build_report(tmp_path, CFG, out_dir=out, draw=False)
     assert [p.name for p in (out / "figures").iterdir()] == ["cua_nguoi_dung.png"]
+
+
+def test_disagreeing_tests_are_not_called_significant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Wilcoxon có ý nghĩa nhưng hoán vị không ⇒ "phụ thuộc phép kiểm", không phải hơn/kém."""
+    monkeypatch.setattr("trafficlaw.report.robust.sign_flip_p", lambda d, **_k: 0.2)
+    _write_run(tmp_path, "r1")
+    ctx = _ctx(tmp_path)
+    md = sec_test(ctx)
+    assert "phụ thuộc phép kiểm" in _line(md, "| A3 |", "**Recall@5**")
+    assert "**phụ thuộc phép kiểm** (Wilcoxon" in _line(md, "- G vs A3", "Kết luận sinh")
+    assert "hơn có ý nghĩa" not in md and "cải thiện truy hồi có ý nghĩa" not in md
+    forest = next(f for f in ctx.figures if f.name == "test_diff_forest")
+    r5 = next(p for p in forest.kwargs["panels"] if p["title"] == "Recall@5")
+    assert [r["sig"] for r in r5["rows"]] == [False]
+
+
+def test_robust_tables_hand_computed(tmp_path: Path) -> None:
+    _write_run(tmp_path, "r1")
+    md = sec_test(_ctx(tmp_path))
+    # G: đủ gold q1,q2,q3 judge 1,0,1 = 66,7; thiếu q4 = 0.  A3: đủ q1 = 100; thiếu 1,0,0 = 33,3.
+    row = _line(md, "| G |", "Judge đúng hoàn toàn theo top-5")
+    assert row.startswith("| G | 66,7 (") and "[3] | 0,0 (" in row
+    row = _line(md, "| A3 |", "Judge đúng hoàn toàn theo top-5")
+    assert row.startswith("| A3 | 100,0 (") and "[1] | 33,3 (" in row
+    # judge G vs A3: bất đồng 2/4, hiệu 0; MDE = (1,960 + 0,842)·√2/4 = 99,05%.
+    assert _line(md, "| A3 |", "Chênh lệch nhỏ nhất") == "| A3 | 4 | 2 | +0,0 | 99,1 |"
+    assert "| Recall@5 | A3 | reviewed | 4 | +50,0 |" in md
+    # hoán vị: hiệu R@5 = (0,1,1,0) ⇒ 2 câu hơn, 0 câu kém.
+    assert "| Recall@5 | A3 | 4 | 2 | 0 | +50,0 (" in md
+
+
+def test_scores_not_matching_summary_stop_the_report(tmp_path: Path) -> None:
+    _write_run(tmp_path, "r1")
+    p = tmp_path / "results/r1/scores_G.jsonl"
+    p.write_text(
+        p.read_text(encoding="utf-8").replace('"r@5": 0.0', '"r@5": 1.0'), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="không khớp summary"):
+        sec_test(_ctx(tmp_path))
+
+
+def test_human_section_missing_then_present(tmp_path: Path) -> None:
+    from trafficlaw.eval.human_check import HumanFile, summarize
+    from trafficlaw.report.sections import _human_parts
+
+    _write_run(tmp_path, "r1")
+    assert "chưa thực hiện" in "".join(_human_parts(_ctx(tmp_path)))
+    labels = [
+        {"qid": f"q{i}", "answer_hash": "h", "diem_nguon": s, "dap_an": "dung", "diem_dap_an": s}
+        for i, s in enumerate([2, 1, 0, 2])
+    ]
+    f = HumanFile.model_validate(
+        {"format": "human-check-1", "sample_sha256": "S", "nguoi_cham": "A", "tu_cham": True,
+         "labels": labels}
+    )  # fmt: skip
+    judge = {f"q{i}": (s, "llm") for i, s in enumerate([2, 1, 0, 1])}
+    h = summarize([f], judge, {}, n_boot=20, seed=1)
+    h |= {"run_id": "r1", "n_sample": 4, "warnings": [], "exposed": None}
+    _write(tmp_path, "results/r1/human_check/summary.json", h)
+    md = "\n".join(_human_parts(_ctx(tmp_path)))
+    assert "chưa thực hiện" not in md and "Mới có **một** người chấm" in md
+    assert "| A | 50,0 (" in md and "| A – judge | 4 | 75,0 |" in md
+    h["run_id"] = "khac"
+    _write(tmp_path, "results/r1/human_check/summary.json", h)
+    with pytest.raises(ValueError, match="run khác"):
+        _human_parts(_ctx(tmp_path))
+
+
+def test_human_section_from_other_run_is_labelled(tmp_path: Path) -> None:
+    from trafficlaw.eval.human_check import HumanFile, summarize
+    from trafficlaw.report.sections import _human_parts
+
+    _write_run(tmp_path, "r1")
+    labels = [
+        {"qid": "q0", "answer_hash": "h", "diem_nguon": 2, "dap_an": "dung", "diem_dap_an": 2}
+    ]
+    f = HumanFile.model_validate(
+        {"format": "human-check-1", "sample_sha256": "S", "nguoi_cham": "A", "tu_cham": True,
+         "labels": labels}
+    )  # fmt: skip
+    h = summarize([f], {"q0": (2, "llm")}, {}, n_boot=5, seed=1)
+    h |= {"run_id": "r0", "n_sample": 1, "warnings": [], "exposed": None}
+    _write(tmp_path, "results/r1/human_check/summary.json", h)
+    ctx = _ctx(tmp_path)
+    with pytest.raises(ValueError, match="run khác"):
+        _human_parts(ctx)  # mặc định: chấm tay phải cùng run chính
+    ctx.cfg = {**ctx.cfg, "human_run": "r0"}
+    md = "\n".join(_human_parts(ctx))
+    assert "run `r0`, không phải run chính `r1`" in md

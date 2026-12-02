@@ -56,6 +56,7 @@ def parse_specs(
     raw: Mapping[str, Mapping[str, Any]], vars_: Mapping[str, str]
 ) -> dict[str, SourceSpec]:
     out: dict[str, SourceSpec] = {}
+    vars_ = {"human_run": vars_.get("run_id", ""), "run_release": "—", **vars_}
     for sid, d in raw.items():
         kind = str(d["kind"])
         if kind not in KINDS:
@@ -65,7 +66,7 @@ def parse_specs(
             path=str(d["path"]).format(**vars_),
             kind=kind,
             module=str(d.get("module", "—")),
-            release=d.get("release"),
+            release=str(d["release"]).format(**vars_) if d.get("release") else None,
         )
     return out
 
@@ -227,6 +228,12 @@ class SourceStore:
             latest[str(r.get(key))] = i
         rec = self._rec(sid)
         return {k: wrap(rows[i], f"[{key}={k}]", rec) for k, i in sorted(latest.items())}
+
+    def records(self, sid: str) -> list[dict[str, Any]]:
+        """JSONL đọc cả file (điểm từng câu); ghi một dấu "mọi dòng" thay vì từng ô."""
+        data = self._load(sid)
+        self._rec(sid).add("(mọi dòng)")
+        return list(data)
 
     def rows(self, sid: str) -> TrackedList:
         return wrap(self._load(sid), "", self._rec(sid))

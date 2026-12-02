@@ -12,10 +12,13 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from trafficlaw.eval.answer_metrics import BINARY_METRICS
 from trafficlaw.eval.report import LABELS
+from trafficlaw.eval.stats import holm
 from trafficlaw.graph.store import LOADER_VERSION
 from trafficlaw.registry.loader import parse_registry
 from trafficlaw.report import limitations as lim
+from trafficlaw.report import robust
 from trafficlaw.report.fmt import (
     DASH,
     short_hash,
@@ -701,10 +704,71 @@ def _metric_table(cfgs: Mapping[str, Any], names: Sequence[str], metrics: Sequen
     return md_table([t("h_cfg")] + [label(m) for m in present], rows)
 
 
+def is_sig(d: Mapping[str, Any], alpha: float) -> bool:
+    """Có ý nghĩa = p Holm **và** (chỉ số liên tục) p hoán vị sau Holm đều dưới ngưỡng."""
+    perm = d.get("p_perm_holm")
+    return d["p_holm"] < alpha and (perm is None or perm < alpha)
+
+
+def is_fragile(d: Mapping[str, Any], alpha: float) -> bool:
+    """Hai phép kiểm cho kết luận khác nhau."""
+    perm = d.get("p_perm_holm")
+    return perm is not None and (d["p_holm"] < alpha) != (perm < alpha)
+
+
+def fragile_list(comp: Mapping[str, Any], metrics: Sequence[str], alpha: float) -> list[str]:
+    return [m for m in metrics if m in comp and is_fragile(comp[m], alpha)]
+
+
+def load_scores(ctx: Ctx, names: Sequence[str]) -> dict[str, list[dict[str, Any]]]:
+    """Điểm từng câu; phải khớp ``summary`` (lệch → lỗi, không dựng bảng từ số cũ)."""
+    cfgs = ctx.store.get("summary")["configs"]
+    out = {}
+    for c in names:
+        rows = ctx.store.records(f"scores_{c}")
+        for m in ("r@5", "mrr@10", "judge_dung", "judge_diem"):
+            vals = [r["metrics"][m] for r in rows if r["metrics"].get(m) is not None]
+            s = cfgs[c]["metrics"].get(m)
+            same = (
+                len(vals) == s["n"] and abs(sum(vals) / len(vals) - s["mean"]) < 1e-9
+                if s
+                else not vals
+            )
+            if not same:
+                raise ValueError(f"scores_{c}: {m} không khớp summary.json")
+        out[c] = rows
+    return out
+
+
+def add_permutation(
+    comp: dict[str, dict[str, dict[str, Any]]],
+    scores: Mapping[str, Sequence[Mapping[str, Any]]],
+    base: str,
+    cfg: Mapping[str, Any],
+) -> None:
+    """Thêm ``p_perm``, ``p_perm_holm``, ``n_hon``, ``n_kem`` cho chỉ số liên tục (tại chỗ)."""
+    for m in cfg["compare_metrics"]:
+        if m in BINARY_METRICS:
+            continue
+        others = [c for c in comp if m in comp[c]]
+        ps = []
+        for c in others:
+            d = robust.paired_diffs(scores[base], scores[c], m)
+            if len(d) != comp[c][m]["n"]:
+                raise ValueError(f"{c}/{m}: số cặp không khớp summary.json")
+            p = robust.sign_flip_p(d, n=int(cfg["perm_n"]), seed=int(cfg["perm_seed"]))
+            comp[c][m].update(p_perm=p, n_hon=sum(x > 0 for x in d), n_kem=sum(x < 0 for x in d))
+            ps.append(p)
+        for c, p in zip(others, holm(ps), strict=True):
+            comp[c][m]["p_perm_holm"] = p
+
+
 def _verdict(d: Mapping[str, Any], alpha: float) -> str:
     p = d.get("p_holm")
     if p is None:
         return DASH
+    if is_fragile(d, alpha):
+        return t("phu_thuoc")
     if p >= alpha:
         return t("khong_y_nghia")
     return t("g_hon") if d["diff"] > 0 else t("g_kem")
@@ -719,7 +783,7 @@ def sig_lists(
         if m not in comp:
             continue
         d = comp[m]
-        if d["p_holm"] < alpha:
+        if is_sig(d, alpha):
             (better if d["diff"] > 0 else worse).append(m)
         else:
             none_.append(m)
@@ -734,11 +798,13 @@ def _verdict_phrase(
     comp: Mapping[str, Any], metrics: Sequence[str], alpha: float, base: str
 ) -> str:
     b, w, n = sig_lists(comp, metrics, alpha)
-    if not (b or w or n):
+    frag = fragile_list(comp, metrics, alpha)
+    n = [m for m in n if m not in frag]
+    if not (b or w or n or frag):
         return t("seg_na")
     missing = [m for m in metrics if m not in comp]
     tail = t("seg_not_measured", names=_names(missing)) if missing else ""
-    if not (b or w):
+    if not (b or w or frag):
         return t("seg_none", names=_names(n)) + tail
     segs = []
     if b:
@@ -747,7 +813,98 @@ def _verdict_phrase(
         segs.append(t("seg_worse", base=base, names=_names(w)))
     if n:
         segs.append(t("seg_none", names=_names(n)))
+    if frag:
+        segs.append(t("seg_fragile", names=_names(frag)))
     return "; ".join(segs) + tail
+
+
+def _robust_parts(
+    ctx: Ctx,
+    comp: Mapping[str, Any],
+    scores: Mapping[str, Sequence[Mapping[str, Any]]],
+    base: str,
+    names: Sequence[str],
+) -> list[str]:
+    """Độ vững: hoán vị, judge theo top-5, chênh lệch phát hiện được, hiệu theo nguồn câu."""
+    cfg, alpha = ctx.cfg, ctx.alpha
+    stats = ctx.store.get("eval_cfg")["stats"]
+    nb, seed = int(stats["bootstrap"]), int(stats["seed"])
+    parts = [
+        t(
+            "perm_intro",
+            n=vn_int(cfg["perm_n"]),
+            seed_=str(cfg["perm_seed"]),
+            alpha=vn_dec(alpha, 2),
+        )
+    ]
+    rows = [
+        [label(m), c, vn_int(d["n"]), vn_int(d["n_hon"]), vn_int(d["n_kem"]), diff_str(m, d),
+         vn_p(d["p_holm"]), vn_p(d["p_perm"]), vn_p(d["p_perm_holm"]), _verdict(d, alpha)]
+        for m in cfg["compare_metrics"]
+        for c in names
+        if c in comp and "p_perm" in comp[c].get(m, {})
+        for d in (comp[c][m],)
+    ]  # fmt: skip
+    parts.append(
+        md_table(
+            [t("h_metric"), t("h_cfg"), t("h_n"), t("h_n_hon", base=base),
+             t("h_n_kem", base=base), t("h_diff"), t("h_p_holm"), t("h_p_perm"),
+             t("h_p_perm_holm"), t("h_verdict")],
+            rows,
+            "llrrrrrrrl",
+        )
+    )  # fmt: skip
+
+    jrows = []
+    for c in names:
+        j = robust.judge_by_top5(scores[c], n_boot=nb, seed=seed)
+        if j["du"] or j["thieu"]:
+            jrows.append([c, val(j["du"], "judge_dung"), val(j["thieu"], "judge_dung")])
+    parts += [
+        t("judge_top5_intro"),
+        md_table([t("h_cfg"), t("h_top5_du"), t("h_top5_thieu")], jrows),
+    ]
+
+    mrows = []
+    for c in names:
+        d = comp.get(c, {}).get("judge_dung")
+        if not d:
+            continue
+        dis = d["b"] + d["c"]
+        mde = robust.min_detectable_diff(d["n"], dis, alpha=alpha, power=float(cfg["mde_power"]))
+        mrows.append([c, vn_int(d["n"]), vn_int(dis), vn_signed_pct(d["diff"]), vn_pct(mde)])
+    parts += [
+        t("mde_intro", base=base, power=vn_pct(cfg["mde_power"], 0), alpha=vn_dec(alpha, 2)),
+        md_table([t("h_cfg"), t("h_n"), t("h_discord"), t("h_diff_only"), t("h_mde")], mrows),
+    ]
+
+    srows = []
+    for m in cfg["source_metrics"]:
+        for c in cfg["source_compare"]:
+            for kind in sorted({str(r["source_kind"]) for r in scores[base]}):
+                d = (
+                    robust.paired_diffs(
+                        scores[base], scores[c], m, lambda r, k=kind: r["source_kind"] == k
+                    )
+                    if c in scores
+                    else []
+                )
+                if d:
+                    x = robust.mean_ci(d, n_boot=nb, seed=seed)
+                    srows.append(
+                        [label(m), c, kind, vn_int(x["n"]), vn_signed_pct(x["mean"]),
+                         vn_ci_pct(x["ci"])]
+                    )  # fmt: skip
+    parts += [
+        t("source_diff_intro", base=base),
+        md_table(
+            [t("h_metric"), t("h_cfg"), t("h_source_kind"), t("h_n"), t("h_diff_only"),
+             t("h_ci_diff")],
+            srows,
+            "lllrrr",
+        ),
+    ]  # fmt: skip
+    return parts
 
 
 def sec_test(ctx: Ctx) -> str:
@@ -755,9 +912,11 @@ def sec_test(ctx: Ctx) -> str:
     s = st.get("summary")
     cfgs = s["configs"]
     names = present_configs(ctx.cfg, cfgs)
-    comp = s["comparisons"]
+    comp = plain(s["comparisons"])
     base = str(s["compare_to"])
     alpha = ctx.alpha
+    scores = load_scores(ctx, names)
+    add_permutation(comp, scores, base, ctx.cfg)
     parts = [t("test_intro", run_id=str(s["run_id"]), base=base, alpha=vn_dec(alpha, 2))]
     if s["limitations"]:
         parts += [t("test_limits_intro")] + ["\n".join(f"- {x}" for x in s["limitations"])]
@@ -961,7 +1120,7 @@ def sec_test(ctx: Ctx) -> str:
                         "diff": 100 * float(d["diff"]),
                         "lo": 100 * float(d["diff_ci"][0]),
                         "hi": 100 * float(d["diff_ci"][1]),
-                        "sig": float(d["p_holm"]) < alpha,
+                        "sig": is_sig(d, alpha),
                     }
                 )
         if rws:
@@ -978,6 +1137,8 @@ def sec_test(ctx: Ctx) -> str:
             nonsig_label=t("lg_nonsig"),
         )
     )
+
+    parts += _robust_parts(ctx, comp, scores, base, names)
 
     # Theo loại câu / tier / nguồn câu
     bcfg = [c for c in ctx.cfg["breakdown_configs"] if c in cfgs]
@@ -1049,6 +1210,74 @@ def sec_test(ctx: Ctx) -> str:
     return "\n\n".join(parts)
 
 
+def _human_parts(ctx: Ctx) -> list[str]:
+    """Chấm tay (``scripts.human_check``): chưa có → ghi rõ chưa làm, không phải lỗi nguồn."""
+    if not ctx.store.exists("human_check"):
+        return [t("human_missing")]
+    h = ctx.store.get("human_check")
+    run = str(ctx.store.get("summary")["run_id"])
+    want = str(ctx.cfg.get("human_run") or run)
+    if str(h["run_id"]) != want:
+        raise ValueError("kết quả chấm tay thuộc run khác")
+
+    def rate(d: Any) -> str:
+        return val(d, "judge_dung") if d else DASH
+
+    def agr(name: str, d: Any) -> list[str]:
+        if not d:
+            return [name, vn_int(0), DASH, DASH, DASH, DASH]
+        return [
+            name,
+            vn_int(d["n"]),
+            vn_pct(d["agree"]),
+            f"{vn_dec(d['kappa'], 2)} ({vn_ci_dec(d['kappa_ci'])})",
+            vn_pct(d["agree_binary"]),
+            f"{vn_dec(d['kappa_binary'], 2)} ({vn_ci_dec(d['kappa_binary_ci'])})",
+        ]
+
+    per = h["per_grader"]
+    rows, arows = [], []
+    for g in per:
+        p = per[g]
+        rows.append(
+            [g, rate(p["dung_theo_nguon"]), vn_int(p["khong_cham_duoc_theo_nguon"]),
+             rate(p["dung_theo_dap_an"]), rate(p["judge_dung_cung_cau"]),
+             *(vn_int(p["dap_an"].get(k, 0)) for k in ("dung", "sai", "khong_chac"))]
+        )  # fmt: skip
+        arows += [
+            agr(t("human_vs_judge", g=g), p["voi_judge"]),
+            agr(t("human_vs_judge_llm", g=g), p["voi_judge_llm"]),
+        ]
+        if h["exposed"]:
+            x = h["exposed"]["per_grader"][g]["voi_judge"]
+            arows.append(agr(t("human_vs_judge_unexposed", g=g), x))
+    for name in h["pairs"]:
+        arows += [
+            agr(t("human_pair_ref", pair=name), h["pairs"][name]["theo_dap_an"]),
+            agr(t("human_pair_src", pair=name), h["pairs"][name]["theo_nguon"]),
+        ]
+    parts = [t("human_intro", n=vn_int(h["n_sample"]), k=vn_int(h["n_graders"]))]
+    if want != run:
+        parts.append(t("human_other_run", run=want, main=run))
+    if h["n_graders"] < 2:
+        parts.append(t("human_one"))
+    if h["exposed"]:
+        parts.append(t("human_exposed", n=vn_int(h["exposed"]["n"])))
+    parts += [str(w) for w in h["warnings"]]
+    return parts + [
+        md_table(
+            [t("h_grader"), t("h_by_text"), t("h_unscorable"), t("h_by_ref"), t("h_judge_same"),
+             t("h_ref_ok"), t("h_ref_bad"), t("h_ref_unsure")],
+            rows,
+        ),
+        md_table(
+            [t("h_compare"), t("h_n"), t("h_agree"), t("h_kappa_ci"), t("h_agree_bin"),
+             t("h_kappa_bin")],
+            arows,
+        ),
+    ]  # fmt: skip
+
+
 def sec_variance(ctx: Ctx) -> str:
     v = ctx.store.get("variance_summary")
     var = v["variance"]
@@ -1091,6 +1320,7 @@ def sec_variance(ctx: Ctx) -> str:
         ]
     else:
         parts.append(t("judge_check_missing", status=str(jc["status"])))
+    parts += _human_parts(ctx)
     return "\n\n".join(parts)
 
 

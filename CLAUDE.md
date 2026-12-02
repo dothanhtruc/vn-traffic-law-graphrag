@@ -135,6 +135,7 @@ uv run python -m scripts.eval generate [--workers 16] [--configs G,B3] [--no-var
 uv run python -m scripts.eval score [--judge [--workers 16]] [--no-judge]     # chỉ số + summary; --judge cần server judge
 uv run python -m scripts.eval judge-check                           # M13: phiếu 40 câu kiểm định judge
 uv run python -m scripts.eval regression [--write-baseline]         # M13: Recall@5 G trên regression_100 (thủ công)
+uv run python -m scripts.human_check export | score                  # M16: phiếu chấm tay 100 câu G (người chấm), tổng hợp κ
 uv run --group report python -m scripts.report [--run-id m14-test] [--strict] [--no-figures]   # M16: reports/<run_id>/ (không GPU, LLM, mạng)
 uv run python app/app.py                                            # demo: chạy trên máy GPU thuê (gpu.sh run demo, §12)
 ```
@@ -431,6 +432,8 @@ Ba giai đoạn độc lập: `retrieve` (không gọi LLM sinh câu trả lời
 - **Văn bản mẫu không có chữ số đứng riêng** (test quét `texts.py`, `sections.py`, `build.py`; số dính chữ như `B1`, `r@5` được phép). Ngoại lệ viết trong code: `CI_LEVEL` (test khớp phân vị của `eval/stats.py`), ngưỡng hiển thị `<0,001`, nhãn chỉ số của `eval/report.py`.
 - Kết luận sinh từ p Holm (`alpha`); chỉ số không đo ở một cấu hình ghi "không đo", không gộp vào "không khác biệt".
 - **Chương giới hạn**: trích nguyên văn theo `limitations`; `limitations.uncovered` + test bắt mọi chữ in hoa đầu dòng loại này trong CLAUDE.md và `docs/m10`–`m14` phải được trích hoặc nằm trong `limitations_excluded` (có lý do) ⇒ thêm đoạn mới thì phải cập nhật `configs/report.yaml`.
+- **Độ vững** (`robust.py`, người dùng yêu cầu 30/11/2026): chỉ số liên tục chỉ gọi là có ý nghĩa khi **cả** Wilcoxon và hoán vị đảo dấu (hiệu trung bình, 20.000 lần, seed 42) đều có p Holm < `alpha`; hai phép không đồng thuận → "phụ thuộc phép kiểm". Quy tắc thêm **sau** khi đã thấy kết quả test. Đổi kết luận duy nhất: G vs A1 MRR@10 (−0,6 điểm; 25 câu kém, 1 câu hơn) không còn là "G kém". Thêm bảng judge theo top-5 đủ/thiếu gold (mô tả), chênh lệch nhỏ nhất phát hiện được, hiệu theo nguồn câu. Điểm từng câu phải khớp `summary.json`, lệch → dừng.
+- **Chấm tay** (`eval/human_check.py`, `human_form.html`, `scripts/human_check.py`): 100 câu G phân tầng trong `judge_200` (bỏ `ngoai_pham_vi`), chọn không nhìn điểm judge; phiếu HTML chạy offline, ba bước khoá thứ tự: chấm theo nguyên văn → đánh giá đáp án → chấm theo đáp án (chỉ bước này so với judge). Không gộp nhãn bất đồng. **Chỉ người chấm; Claude/LLM không tạo, sửa hay suy nhãn.** Chưa có kết quả → báo cáo ghi "chưa thực hiện". File nhãn là dữ liệu gốc không tái tạo được ⇒ sao lưu (Release) khi xong.
 - Tất định trên cùng máy + cùng phiên bản matplotlib (chưa kiểm giữa hai máy). `report.md` chứa sha256 và số dòng của CLAUDE.md/docs ⇒ sửa các file đó thì sinh lại báo cáo. Chạy lại chỉ xoá hình ghi trong `sources.json` cũ.
 - Máy local: dùng `uv run --group report` hoặc `uv sync --inexact`; `uv sync --group report` (không `--inexact`) **gỡ** gói của nhóm khác (torch…) khỏi `.venv`, làm test torch bị skip.
 
