@@ -1,5 +1,10 @@
 # M19 — Kế hoạch lần đo cuối (ghi 02/12/2026, trước khi có phần khoá và trước mọi kết quả)
 
+> **Không thực hiện** (người dùng quyết định 02/12/2026: bỏ phần khoá, chấp nhận kết quả hiện có). Hệ
+> quả: số liệu test chính thức vẫn là `m14-test` (hậu kiểm cũ). Hậu kiểm v2 đang bật mặc định nhưng
+> **chưa đo trên test**; tác dụng chỉ có số trên dev (M18) và val/dev phát lại. Phần dưới giữ lại để biết
+> lần đo cuối định làm gì; `configs/eval_m19_{test,khoa}.yaml` chưa chạy.
+
 Cấu hình chốt: **G + hậu kiểm v2** (`configs/answer.yaml`, `verify_v2: true`). Prompt, truy hồi, mô
 hình, τ không đổi so với M14. Mỗi lượt chạy **một lần**; không chỉnh gì theo kết quả.
 
