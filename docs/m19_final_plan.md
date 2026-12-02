@@ -46,3 +46,31 @@ M14: G 89, B3 83, B1 54, A3 52, A2 50, A1 27, B2 22, B0 0; judge mới tối đa
 
 Báo cáo: `summary` của `m19-test` là số chính; so trước/sau với `m14-test` theo từng cấu hình. Chấm tay
 100 câu và kiểm định judge M13 **không** cập nhật (chấm trên câu trả lời `m14-test`). Chạy một lần.
+
+## Kết quả lượt 1 (02/12/2026, máy thuê còn bật từ phiên 14, vLLM 0.33.0) — số test chính thức mới
+
+Hợp lệ: mọi cấu hình `n_done = n_total`, 0 `error`/`format_error`, 0 lượt sửa số lỗi; 76 lượt sửa số gọi
+LLM thật; câu trả lời giữ nguyên thì điểm judge giữ nguyên (kiểm G, B3, A3, B0). Summary đầy đủ:
+`docs/m19_test_summary.md`.
+
+Trước/sau hậu kiểm v2, cùng câu, McNemar chính xác (b = v2 đúng/cũ sai, c = ngược lại):
+
+| G | m14-test | m19-test | b / c | p |
+| --- | --- | --- | --- | --- |
+| Judge đúng hoàn toàn (201) | 46,8 | 46,3 | 4 / 5 | 1,0 |
+| Đủ con số (189) | 58,7 | 58,2 | 3 / 4 | 1,0 |
+| Có trích dẫn tới gold (446) | 74,9 | 77,8 | 13 / 0 | < 0,001 |
+| Từ chối đúng (481) | 95,8 | 92,3 | 0 / 17 | < 0,001 |
+| Câu có gold bị từ chối | 18 | 35 | | |
+| `answered` mà không còn ý | 26 | 0 | | |
+| Kết luận hiện số của nguồn không được trích | 9 | 0 | | |
+| Ký hiệu `⟦⟧` lọt ra | 5 | 0 | | |
+
+B3, A3 cùng chiều (judge 2/4 và 2/4; trích gold 8/0; từ chối đúng 0/10 và 0/9).
+
+- **Độ đúng (judge, con số) không đổi**; trích dẫn tới gold tăng có ý nghĩa; lỗi an toàn về con số về 0.
+- **Từ chối đúng giảm có ý nghĩa** — phần lớn là đổi nhãn: 26 câu trước đây `answered` nhưng rỗng (judge
+  đã chấm 0) nay ghi `insufficient` kèm lý do. Chỉ số cũ tính câu rỗng là "không từ chối" nên lạc quan.
+  Câu trả lời của những câu này không mất nội dung nào; người dùng thấy thông báo thay vì trang trống.
+- Kết luận so sánh giữa cấu hình (G vs B3, A3, B0…) giữ nguyên như M14 (xem summary).
+- Chấm tay 100 câu và kiểm định judge M13 vẫn đo trên câu trả lời `m14-test`.
