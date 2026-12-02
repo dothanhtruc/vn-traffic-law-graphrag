@@ -383,21 +383,29 @@ def test_samples_unique_and_cover_groups(dcfg) -> None:
     )
 
 
-def test_eval_prompt_hash_unchanged() -> None:
-    """M15 không đổi ``prompt_hash`` của G hồ sơ default (giá trị trong
-    ``results/m14-test/summary.json``, file không commit)."""
+@pytest.mark.parametrize(
+    ("verify_v2", "expected"),
+    [
+        # hậu kiểm v2 bật mặc định từ 02/12/2026: G của results/m19-test/summary.json
+        (True, "8a3d9bfeaa788bb0ab87ed8bdc5954bb3af0b5182e0c37da248c505c38f52c08"),
+        # tắt: G của results/m14-test/summary.json (M12–M14)
+        (False, "b3f7cb7bd2fa8749498956380807327467692ee44881302b0bd0b92df6cd691c"),
+    ],
+)
+def test_eval_prompt_hash_unchanged(verify_v2: bool, expected: str) -> None:
+    """M15 không đổi ``prompt_hash`` của G hồ sơ default (file kết quả không commit)."""
     from trafficlaw.graph.embedded import EmbeddedStore
     from trafficlaw.pipeline.answer import AnswerContext, load_answer_config
     from trafficlaw.retrieval.catalog import ChunkCatalog
 
+    cfg = load_answer_config(ROOT / "configs/answer.yaml")
+    assert cfg.verify_v2 is True
     ctx = AnswerContext(
-        load_answer_config(ROOT / "configs/answer.yaml"),
+        cfg.model_copy(update={"verify_v2": verify_v2}),
         store=EmbeddedStore.from_dir(ROOT / "tests/fixtures/mini_graph"),
         catalog=ChunkCatalog([]),
         retrieval=None,
         client=None,
         today=date(2026, 11, 3),
     )
-    assert ctx.prompt_hash("G") == (
-        "b3f7cb7bd2fa8749498956380807327467692ee44881302b0bd0b92df6cd691c"
-    )
+    assert ctx.prompt_hash("G") == expected

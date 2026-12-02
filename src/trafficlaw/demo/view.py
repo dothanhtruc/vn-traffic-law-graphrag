@@ -18,7 +18,7 @@ from trafficlaw.demo.graph_view import GraphView, build_graph_view
 from trafficlaw.demo.provision import ProvisionView, provision
 from trafficlaw.demo.warnings import DemoWarning, StaleUnit, build_warnings, stale_for
 from trafficlaw.graph.store import BaseGraphStore
-from trafficlaw.pipeline.answer import AnswerResult
+from trafficlaw.pipeline.answer import NO_POINT_TEXT, AnswerResult
 from trafficlaw.retrieval.catalog import ChunkCatalog
 from trafficlaw.retrieval.retrieve import RetrievalResult
 from trafficlaw.verify.citations import Citation, full_label
@@ -50,6 +50,9 @@ class CitationView(BaseModel):
     unit_id: str
     sid: str | None
     via_number: bool = False
+    """Trích bằng con số nối qua đồ thị (``ok_bang_so``), không nằm trong chunk."""
+    whole_source: bool = False
+    """Hậu kiểm v2 (``ok_cap_nguon``): nhãn điểm của mô hình không khớp, trích cả khoản/đoạn."""
     """Trích bằng con số nối qua đồ thị (``ok_bang_so``), không nằm trong chunk."""
 
 
@@ -141,9 +144,15 @@ def _cites(cs: Sequence[Citation]) -> list[CitationView]:
                     unit_id=c.unit_id,
                     sid=c.sid,
                     via_number=c.status == "ok_bang_so",
+                    whole_source=c.status == "ok_cap_nguon",
                 ),
             )
     return list(out.values())
+
+
+def _all_points_dropped(res: AnswerResult) -> bool:
+    codes = {i.code for i in res.verify.issues}
+    return not res.points and ("khong_con_y_nao" in codes or res.conclusion == NO_POINT_TEXT)
 
 
 def _amendment(s: str, doc_labels: Mapping[str, str]) -> str:
@@ -217,6 +226,11 @@ def build_view(
             )
         )
     view.graph = build_graph_view(res, ret, store, sanctions, max_nodes=max_graph_nodes)
+    if _all_points_dropped(res):
+        # hậu kiểm v2: mô hình có trả lời nhưng mọi ý bị loại ⇒ insufficient + NO_POINT_TEXT;
+        # không phải từ chối của mô hình, không hiện kết luận cố định đó như câu trả lời
+        view.state, view.message = "empty", MSG_EMPTY
+        return view
     if res.answer_status in REFUSAL_LABEL:
         view.state = "refused"
         view.message = REFUSAL_LABEL[str(res.answer_status)]

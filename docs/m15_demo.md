@@ -1,6 +1,6 @@
 # M15 — Demo Gradio
 
-Phiên GPU 12 (30/11/2026, aidev gói Pro RTX 3090, cổng 20161). Số đo từ `data/demo/runs.jsonl`, câu trả lời từ
+Phiên GPU 12 (30/11/2026, aidev gói Pro RTX 3090, cổng 20161) — **hậu kiểm cũ**; demo hiện chạy hậu kiểm v2, xem mục 7. Số đo từ `data/demo/runs.jsonl`, câu trả lời từ
 `data/demo/answer_cache.jsonl` (không commit; bản ghi bench ở commit `5ddb44a`), thời gian dựng từ log `demo_up.sh`.
 
 ## 1. Kịch bản buổi bảo vệ
@@ -104,3 +104,25 @@ Phát hiện thêm: analyzer M11 ghi nguyên văn câu hỏi ra đĩa ⇒ demo g
   53 cảnh báo). Ba chỉ dẫn `mau_khong_ro` không nêu unit nên không cảnh báo được.
 - CI không cài gradio ⇒ `tests/demo/test_app.py` bị skip trên CI, chỉ chạy ở local.
 - Người dùng đã dùng thử 30/11/2026, không bấm đánh giá nào (dòng duy nhất trong `feedback.jsonl` là kiểm thử của Claude).
+
+## 7. Hậu kiểm v2 (gộp `main` 02/12/2026)
+
+Từ 02/12/2026 `configs/answer.yaml` bật `verify_v2` (M18–M19, `docs/m18_verify_v2.md`), demo dùng
+chung cấu hình nên **demo hiện chạy hậu kiểm v2**. Mọi kết quả ở mục 3–4 (phiên GPU 12, 30/11/2026) đo với
+hậu kiểm **cũ** và giữ nguyên; chưa đo lại với v2 (cần một phiên GPU `demo_up.sh --bench`).
+
+- **Bản phát lại cũ không dùng được nữa.** `prompt_hash` đổi (hồ sơ shared `7080bfd6…` → `72f863a5…`)
+  ⇒ `cache_fingerprint` đổi ⇒ `--replay` từ chối cả 10 câu mẫu ("Bản ghi của câu này được tạo với dữ liệu
+  hoặc mô hình khác cấu hình hiện hành"). Đã kiểm ở local trên `data/demo/answer_cache.jsonl` (file không
+  bị sửa). Đây là hành vi đúng: không phát lại câu trả lời của hệ thống cũ như của hệ thống hiện hành.
+  Buổi bảo vệ cần bản phát lại ⇒ phải chạy lại bench.
+- **Trích dẫn `ok_cap_nguon`** (nhãn điểm mô hình ghi sai, ý bám nguồn ⇒ trích cả khoản/đoạn): hiện nhãn
+  cấp khoản kèm "cả khoản (nhãn điểm mô hình ghi không khớp)", nguyên văn là cả khoản; không gắn "nối qua
+  đồ thị" (chỉ `ok_bang_so`).
+- **Mọi ý bị loại**: pipeline đổi `answered` → `insufficient` với kết luận cố định `NO_POINT_TEXT`. Giao
+  diện coi đây là "không còn ý nào có nguồn kiểm được" (cùng thông điệp với trường hợp cũ), **không**
+  hiện như "hệ thống từ chối … không đủ nguồn" hay "ngoài phạm vi", không hiện kết luận cố định. Từ chối
+  do mô hình chọn vẫn hiện như cũ.
+- Mã nguồn thô (`S1/1`) và ký hiệu `⟦⟧` do hậu kiểm bỏ; lớp hiển thị không thêm lại.
+- `prompt_hash` G hồ sơ default nay bằng G của `results/m19-test` (test trong `tests/demo` kiểm cả hai giá
+  trị bật/tắt v2).

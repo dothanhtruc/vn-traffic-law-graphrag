@@ -124,6 +124,8 @@ def render_answer(v: AnswerView) -> str:
         for c in p.citations:
             pv = v.provisions.get(c.unit_id)
             via = " — nêu mức áp dụng, nối qua đồ thị" if c.via_number else ""
+            if c.whole_source:
+                via = " — cả khoản (nhãn điểm mô hình ghi không khớp)"
             body = render_provision(pv) if pv is not None else ""
             out.append(
                 f'<details class="tl-cite"><summary>📖 {esc(c.label)}{esc(via)}</summary>'
