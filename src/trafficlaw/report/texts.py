@@ -308,6 +308,11 @@ TEXT: dict[str, str] = {
         " giá đáp án tham chiếu, rồi chấm theo đáp án (cùng thang với judge). Nhãn bất đồng không"
         " gộp."
     ),
+    "human_other_run": (
+        "**Chấm tay đo trên câu trả lời của run `{run}`, không phải run chính `{main}`.** Câu"
+        " nào có câu trả lời khác giữa hai run thì nhãn không áp được cho run chính; không so trực"
+        " tiếp số chấm tay với bảng judge của run chính."
+    ),
     "human_one": "Mới có **một** người chấm: chưa đo được đồng thuận giữa người với người.",
     "human_exposed": (
         "{n} câu trong mẫu người chấm có thể đã thấy điểm judge hoặc đã xác nhận nhãn ở lần kiểm"

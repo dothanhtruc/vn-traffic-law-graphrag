@@ -64,6 +64,8 @@ def build_report(
         "run_id": run_id,
         "variance_run": str(cfg["variance_run"]),
         "dev_run": str(cfg["dev_run"]),
+        "human_run": str(cfg.get("human_run") or run_id),
+        "run_release": str(cfg.get("run_release") or "—"),
     }
     store = SourceStore(root=root, specs=parse_specs(cfg["sources"], vars_))
     try:

@@ -92,7 +92,8 @@ def _write_run(root: Path, run: str) -> None:
 
 def _ctx(root: Path) -> Ctx:
     vars_ = {"run_id": "r1", "variance_run": "v", "dev_run": "d"}
-    return Ctx(store=SourceStore(root=root, specs=parse_specs(CFG["sources"], vars_)), cfg=CFG)
+    cfg = {**CFG, "human_run": None}  # chấm tay cùng run chính (mặc định khi không cấu hình)
+    return Ctx(store=SourceStore(root=root, specs=parse_specs(CFG["sources"], vars_)), cfg=cfg)
 
 
 def _line(md: str, prefix: str, after: str) -> str:
@@ -158,12 +159,12 @@ def test_missing_sources_reported_and_deterministic(tmp_path: Path) -> None:
     man = json.loads((tmp_path / "o1" / "sources.json").read_text(encoding="utf-8"))
     assert all(r["status"] == "missing" for r in man["sources"])
     assert "results/r1" not in text  # run_id mặc định từ cấu hình
-    assert "m14-test" in text
+    assert "m19-test" in text
 
 
 def test_figures_deterministic(tmp_path: Path) -> None:
     pytest.importorskip("matplotlib")
-    _write_run(tmp_path, "m14-test")
+    _write_run(tmp_path, "m19-test")
     r1 = build_report(tmp_path, CFG, out_dir=tmp_path / "o1")
     r2 = build_report(tmp_path, CFG, out_dir=tmp_path / "o2")
     assert r1.figures == ["test_retrieval", "test_answer", "test_diff_forest", "test_r5_by_type"]
@@ -182,7 +183,7 @@ def test_without_matplotlib_figures_are_listed(
     from trafficlaw.report import figures
 
     monkeypatch.setattr(figures, "available", lambda: False)
-    _write_run(tmp_path, "m14-test")
+    _write_run(tmp_path, "m19-test")
     r = build_report(tmp_path, CFG, out_dir=tmp_path / "o")
     assert r.figures == [] and "test_retrieval" in r.skipped_figures
     assert "Hình chưa vẽ" in r.report_path.read_text(encoding="utf-8")
@@ -264,3 +265,26 @@ def test_human_section_missing_then_present(tmp_path: Path) -> None:
     _write(tmp_path, "results/r1/human_check/summary.json", h)
     with pytest.raises(ValueError, match="run khác"):
         _human_parts(_ctx(tmp_path))
+
+
+def test_human_section_from_other_run_is_labelled(tmp_path: Path) -> None:
+    from trafficlaw.eval.human_check import HumanFile, summarize
+    from trafficlaw.report.sections import _human_parts
+
+    _write_run(tmp_path, "r1")
+    labels = [
+        {"qid": "q0", "answer_hash": "h", "diem_nguon": 2, "dap_an": "dung", "diem_dap_an": 2}
+    ]
+    f = HumanFile.model_validate(
+        {"format": "human-check-1", "sample_sha256": "S", "nguoi_cham": "A", "tu_cham": True,
+         "labels": labels}
+    )  # fmt: skip
+    h = summarize([f], {"q0": (2, "llm")}, {}, n_boot=5, seed=1)
+    h |= {"run_id": "r0", "n_sample": 1, "warnings": [], "exposed": None}
+    _write(tmp_path, "results/r1/human_check/summary.json", h)
+    ctx = _ctx(tmp_path)
+    with pytest.raises(ValueError, match="run khác"):
+        _human_parts(ctx)  # mặc định: chấm tay phải cùng run chính
+    ctx.cfg = {**ctx.cfg, "human_run": "r0"}
+    md = "\n".join(_human_parts(ctx))
+    assert "run `r0`, không phải run chính `r1`" in md

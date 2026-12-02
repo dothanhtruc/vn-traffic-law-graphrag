@@ -1216,7 +1216,8 @@ def _human_parts(ctx: Ctx) -> list[str]:
         return [t("human_missing")]
     h = ctx.store.get("human_check")
     run = str(ctx.store.get("summary")["run_id"])
-    if str(h["run_id"]) != run:
+    want = str(ctx.cfg.get("human_run") or run)
+    if str(h["run_id"]) != want:
         raise ValueError("kết quả chấm tay thuộc run khác")
 
     def rate(d: Any) -> str:
@@ -1256,6 +1257,8 @@ def _human_parts(ctx: Ctx) -> list[str]:
             agr(t("human_pair_src", pair=name), h["pairs"][name]["theo_nguon"]),
         ]
     parts = [t("human_intro", n=vn_int(h["n_sample"]), k=vn_int(h["n_graders"]))]
+    if want != run:
+        parts.append(t("human_other_run", run=want, main=run))
     if h["n_graders"] < 2:
         parts.append(t("human_one"))
     if h["exposed"]:

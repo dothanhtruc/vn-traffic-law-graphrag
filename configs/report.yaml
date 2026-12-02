@@ -2,7 +2,9 @@
 # Mọi con số trong báo cáo sinh từ các file dưới đây (sources.json ghi sha256 + trường đã đọc).
 
 out_dir: reports            # báo cáo ghi vào <out_dir>/<run_id>/
-run_id: m14-test            # run đánh giá chính thức (test)
+run_id: m19-test            # run test chính thức (M19: = m14-test + hậu kiểm v2, 02/12/2026)
+run_release: chưa đăng     # Release chứa results/{run_id} (m14-test: m14-finetune-v1)
+human_run: m14-test        # chấm tay 100 câu G làm trên câu trả lời của run này
 variance_run: m13-test-v2   # dao động seed + kiểm định judge (m14-test không đo lại)
 dev_run: m14-dev            # tập dev (G vs A3, M14)
 alpha: 0.05                 # ngưỡng p Holm để gọi "khác biệt có ý nghĩa"
@@ -66,18 +68,20 @@ sources:
   retrieval_eval:  {path: data/index/retrieval_eval.json, kind: json, module: M11, release: m11-retrieval-v1}
   answer_dev:      {path: data/answer/dev_eval.json, kind: json, module: M12, release: m12-answer-v1}
   tau:             {path: data/answer/tau.json, kind: json, module: M12}
-  summary:         {path: "results/{run_id}/summary.json", kind: json, module: M14, release: m14-finetune-v1}
+  summary:         {path: "results/{run_id}/summary.json", kind: json, module: M19, release: "{run_release}"}
   variance_summary: {path: "results/{variance_run}/summary.json", kind: json, module: M13, release: m13-eval-v2}
   dev_summary:     {path: "results/{dev_run}/summary.json", kind: json, module: M14, release: m14-finetune-v1}
-  scores_G: {path: "results/{run_id}/scores_G.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
-  scores_A1: {path: "results/{run_id}/scores_A1.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
-  scores_A2: {path: "results/{run_id}/scores_A2.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
-  scores_A3: {path: "results/{run_id}/scores_A3.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
-  scores_B3: {path: "results/{run_id}/scores_B3.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
-  scores_B2: {path: "results/{run_id}/scores_B2.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
-  scores_B1: {path: "results/{run_id}/scores_B1.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
-  scores_B0: {path: "results/{run_id}/scores_B0.jsonl", kind: jsonl, module: M14, release: m14-finetune-v1}
-  human_check:     {path: "results/{run_id}/human_check/summary.json", kind: json, module: M16}
+  scores_G: {path: "results/{run_id}/scores_G.jsonl", kind: jsonl, module: M19, release: "{run_release}"}
+  scores_A1: {path: "results/{run_id}/scores_A1.jsonl", kind: jsonl, module: M19, release: "{run_release}"}
+  scores_A2: {path: "results/{run_id}/scores_A2.jsonl", kind: jsonl, module: M19, release: "{run_release}"}
+  scores_A3: {path: "results/{run_id}/scores_A3.jsonl", kind: jsonl, module: M19, release: "{run_release}"}
+  scores_B3: {path: "results/{run_id}/scores_B3.jsonl", kind: jsonl, module: M19, release: "{run_release}"}
+  scores_B2: {path: "results/{run_id}/scores_B2.jsonl", kind: jsonl, module: M19, release: "{run_release}"}
+  scores_B1: {path: "results/{run_id}/scores_B1.jsonl", kind: jsonl, module: M19, release: "{run_release}"}
+  scores_B0: {path: "results/{run_id}/scores_B0.jsonl", kind: jsonl, module: M19, release: "{run_release}"}
+  human_check:     {path: "results/{human_run}/human_check/summary.json", kind: json, module: M16}
+  doc_m18:         {path: docs/m18_verify_v2.md, kind: text, module: M18}
+  doc_m19:         {path: docs/m19_final_plan.md, kind: text, module: M19}
   hard_negatives:  {path: data/train/hard_negatives_summary.json, kind: json, module: M14, release: m14-finetune-v1}
   emb_selection:   {path: data/train/embedding_selection.json, kind: json, module: M14, release: m14-finetune-v1}
   rerank_selection: {path: data/train/reranker_selection.json, kind: json, module: M14, release: m14-finetune-v1}
@@ -94,6 +98,11 @@ sources:
 #  - `section`: lấy mọi gạch đầu dòng của mục Markdown có đúng tiêu đề đó.
 # Không tìm thấy ⇒ báo cáo ghi "không tìm thấy" (nguồn đã đổi, phải cập nhật danh sách này).
 limitations:
+  - {module: M19, title: Lần đo test cuối với hậu kiểm v2, source: doc_m19,
+     start: "**Từ chối đúng giảm có ý nghĩa**", end: "thay vì trang trống.", multiline: true}
+  - {module: M19, title: Chấm tay và kiểm định judge, source: doc_m19,
+     start: "- Chấm tay 100 câu và kiểm định judge M13 vẫn đo trên câu trả lời `m14-test`."}
+  - {module: M18, title: "Hậu kiểm v2 (dev, val)", source: doc_m18, section: "## Hạn chế"}
   - {module: M14, title: Fine-tune (CLAUDE.md), source: claude_md,
      start: "Hạn chế: val sinh cùng cách với train", end: "không đo lại."}
   - {module: M3, title: Lỗi dữ liệu nguồn, source: claude_md,
@@ -150,7 +159,9 @@ limitations:
 
 # Mọi chữ "Hạn chế" (ngoài tiêu đề) trong các file này phải nằm trong một đoạn trích ở trên hoặc
 # trong danh sách loại; thiếu ⇒ ghi vào báo cáo + section_errors (--strict thất bại).
-limitation_docs: [claude_md, doc_m10, doc_m11, doc_m12, doc_m13, doc_m13c, doc_m14]
+limitation_docs: [claude_md, doc_m10, doc_m11, doc_m12, doc_m13, doc_m13c, doc_m14, doc_m18, doc_m19]
 limitations_excluded:
+  - {source: doc_m19, start: "Hạn chế ghi sẵn: một người viết",
+     reason: "kế hoạch phần câu hỏi khoá, không thực hiện (người dùng bỏ 02/12/2026)"}
   - {source: claude_md, start: "Hạn chế đã chấp nhận: ai có file key",
      reason: "bảo mật SSH của máy thuê, không ảnh hưởng số liệu"}
