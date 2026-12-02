@@ -1,6 +1,10 @@
 # M19 — Kế hoạch lần đo cuối (ghi 02/12/2026, trước khi có phần khoá và trước mọi kết quả)
 
-> **Không thực hiện** (người dùng quyết định 02/12/2026: bỏ phần khoá, chấp nhận kết quả hiện có). Hệ
+> **Cập nhật 02/12/2026**: người dùng bỏ phần khoá (lượt 2 không chạy) nhưng yêu cầu chạy lượt 1 trên GPU
+> **cho cả 8 cấu hình** để số đồng bộ ở hệ thống cuối — xem mục "Lượt 1 (bản chạy)". Đoạn dưới đây là
+> trạng thái trước yêu cầu đó.
+>
+> Trước đó: **không thực hiện** (người dùng quyết định 02/12/2026: bỏ phần khoá, chấp nhận kết quả hiện có). Hệ
 > quả: số liệu test chính thức vẫn là `m14-test` (hậu kiểm cũ). Hậu kiểm v2 đang bật mặc định nhưng
 > **chưa đo trên test**; tác dụng chỉ có số trên dev (M18) và val/dev phát lại. Phần dưới giữ lại để biết
 > lần đo cuối định làm gì; `configs/eval_m19_{test,khoa}.yaml` chưa chạy.
@@ -31,3 +35,14 @@ hình, τ không đổi so với M14. Mỗi lượt chạy **một lần**; khô
   gold của test; gợi ý đa bước lấy từ cạnh đồ thị (thiên vị G); judge κ ≈ 0,4 với người.
 
 Nếu kết quả lượt 2 trái với lượt 1, báo cả hai, không chọn lượt thuận lợi.
+
+## Lượt 1 (bản chạy) — cả ma trận M14, ghi 02/12/2026 trước khi chạy
+
+`configs/eval_m19_test.yaml` (run `m19-test`) = ma trận của `m14-test` (G, B3, B0 × 500; B1, A2, A3 ×
+`ablation_200|judge_200`; B2, A1 × `ablation_200`; judge B0, B1, B3, G, A2, A3 × `judge_200`). Truy hồi
+chép từ `m14-test`. Cache LLM của M14. Diễn tập bằng `--cache-only` (đã xoá): mọi lượt gọi chính trúng
+cache; 89 câu cần lượt sửa số mới (G 16, B3 22, A3 13, B1 12, A2 10, A1 9, B2 7, B0 0); câu trả lời khác
+M14: G 89, B3 83, B1 54, A3 52, A2 50, A1 27, B2 22, B0 0; judge mới tối đa 178 lượt.
+
+Báo cáo: `summary` của `m19-test` là số chính; so trước/sau với `m14-test` theo từng cấu hình. Chấm tay
+100 câu và kiểm định judge M13 **không** cập nhật (chấm trên câu trả lời `m14-test`). Chạy một lần.
