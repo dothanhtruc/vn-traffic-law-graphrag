@@ -110,3 +110,32 @@ hết hiệu lực, gold đều còn hiệu lực ⇒ không đổi test, không
 - Truy hồi 115 câu cũ dùng lại `m14-dev`; 25 câu mới truy hồi bằng embedder + reranker fine-tune trên
   máy thuê (cùng revision), analyzer LLM như cấu hình G. Ba biến thể dùng chung một file truy hồi.
 - Dry-run: tổng ≈ 0,4 giờ tính toán; chưa gồm dựng máy, tải 4 model.
+
+## Kết quả (02/12/2026, phiên GPU 14, aidev cổng 20171, vLLM 0.33.0) — không biến thể nào đạt
+
+Hợp lệ: 3 × 140 câu `ok`, 0 lượt sửa số lỗi, 3 × 140 bản chấm `ok`. Truy hồi 25 câu mới trên máy thuê;
+dựng lại ở local từ cache trùng top-5 140/140. Cả phiên khoảng 30 phút máy bật.
+
+| 100 câu dev gộp | base (verify2) | concise | noextra |
+| --- | --- | --- | --- |
+| Judge 2 / 1 / 0 | 46 / 41 / 13 | **59** / 25 / 16 | 45 / 41 / 14 |
+| — dev cũ 75 | 37 / 31 / 7 | 45 / 19 / 11 | 36 / 31 / 8 |
+| — người viết 25 | 9 / 10 / 6 | 14 / 6 / 5 | 9 / 10 / 6 |
+| Tổng citation recall (67 câu có gold) | 66,33 | 62,00 | 64,83 |
+| Đủ con số (40 câu có số) | 29 | **24** | 28 |
+| Từ chối nhầm câu có gold | 5 | **8** | 6 |
+| Từ chối đúng ngoài phạm vi (40) | 40 | 39 | 40 |
+| Câu còn vi phạm số sau sửa | 2 | **9** | 4 |
+| Số ý trung bình | 3,44 | 1,79 | 3,33 |
+
+- **concise: KHÔNG ĐẠT.** Judge tăng 23, giảm 9 (+14, cả hai nhóm câu cùng chiều) nhưng hỏng ba điều
+  kiện chặn: citation recall −4,33 (ngưỡng 2,0), đủ con số −5 (ngưỡng 1), từ chối nhầm +3 (ngưỡng 1).
+  Đúng loại rủi ro đã ghi trước: judge thưởng câu ngắn trong khi nội dung kiểm được giảm.
+- **noextra: KHÔNG ĐẠT.** Tăng 1, giảm 2; không có tác dụng đo được.
+- Giữ `base`. Không chạy lượt gộp, không chỉnh prompt rồi chạy lại trên tập này.
+
+Quan sát sau khi có kết quả (mô tả, không dùng để đổi kết luận): với prompt gọn, model hay ghép hai mã
+khung phạt thành một khoảng ("từ {N1} đến {N2}") ⇒ verify bỏ câu, 7/9 câu còn vi phạm là `khoang_ghep`;
+5 câu bị từ chối mới đều do không còn ý nào sau kiểm tra. Lợi ích judge của câu gọn là có thật trên
+dev nhưng chưa tách được khỏi thiên lệch độ dài của judge; muốn thử lại phải đặt giả thuyết mới và đo
+trên tập chưa dùng (không phải dev này).
