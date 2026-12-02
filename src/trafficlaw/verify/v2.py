@@ -1,4 +1,4 @@
-"""Hậu kiểm v2 (M18) — hàm thuần, bật bằng ``verify_v2`` trong ``answer.yaml`` (mặc định tắt).
+"""Hậu kiểm v2 (M18) — hàm thuần, bật bằng ``verify_v2`` trong ``answer.yaml`` (bật từ M19).
 
 Sửa các lỗi của M12/M13 tìm thấy khi chẩn đoán trên dev + val (không dùng test):
 

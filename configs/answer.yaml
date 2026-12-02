@@ -27,6 +27,10 @@ numbers:
 refusal:
   tau: -1.625                      # người dùng duyệt 15/11/2026: Youden trên điểm rerank top-1 G (val 489 vs dev_oos 40) — data/answer/tau.json
 
+# M19 (người dùng đồng ý 02/12/2026): hậu kiểm v2 mặc định (đạt tiêu chí trên dev M18). Kết quả M12–M14
+# đã báo dùng bản tắt (prompt_hash cũ, configs/dev_tuning/ không đổi).
+verify_v2: true
+
 eval:
   val: data/qa/val.jsonl
   dev_out_of_scope: data/qa/dev_out_of_scope.jsonl   # Claude viết (người dùng cho phép 15/11/2026), chỉ để hiệu chỉnh τ

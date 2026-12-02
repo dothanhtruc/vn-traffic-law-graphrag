@@ -1,0 +1,44 @@
+# M19: lần đo test CUỐI với cấu hình chốt G + verify2 (configs/answer.yaml, người dùng đồng ý 02/12/2026).
+# Chỉ sinh lại G; truy hồi G không đổi từ M14 ⇒ chép results/m14-test/retrieve_G.jsonl. So với G của
+# m14-test trên cùng câu (đúng một khác biệt: hậu kiểm v2). Kế hoạch: docs/m19_final_plan.md.
+run_id: m19-test
+test: data/qa/test.jsonl
+subsets: data/qa/subsets.json
+drafts: data/qa/test_drafts.jsonl
+results_dir: results
+seed: 42
+today: 2026-11-03
+
+generate:
+  G: full
+
+retrieve:
+  configs: [G]
+  set: full
+
+judge:
+  model_id: mistral-small-3.2
+  prompt: judge
+  configs: [G]
+  subset: judge_200
+  max_output_tokens: 1024
+  output_tokens_estimate: 250
+
+variance:
+  config: G
+  subset: variance_100
+  seeds: []
+
+judge_check:
+  n: 0
+  seed_key: m13_judge_check
+  config: G
+
+stats:
+  bootstrap: 1000
+  seed: 42
+  compare_to: G
+  wilcoxon_zero: pratt
+  multiple: holm
+
+output_tokens_estimate: 350

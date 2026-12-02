@@ -178,13 +178,14 @@ def test_fallback_to_source_needs_support_and_own_numbers(mini_store) -> None:
     assert support("", text) == 0.0
 
 
-def test_flag_off_keeps_old_prompt_hash_and_is_default() -> None:
-    old = load_answer_config(ROOT / "configs/answer.yaml")
+def test_flag_off_keeps_old_prompt_hash() -> None:
+    """Tắt (mặc định của lớp, mọi run M12–M14) ⇒ không có khoá ``verify_v2`` trong hash."""
+    old = AnswerConfig()
     assert old.verify_v2 is False and "verify_v2" not in old.behaviour_dump()
-    new = load_answer_config(ROOT / "configs/dev_tuning/answer_verify2.yaml")
-    assert isinstance(new, AnswerConfig) and new.verify_v2
-    a, b = old.behaviour_dump(), new.behaviour_dump()
-    assert b.pop("verify_v2") and a == b
+    dev = load_answer_config(ROOT / "configs/dev_tuning/answer_verify2.yaml")
+    main = load_answer_config(ROOT / "configs/answer.yaml")
+    assert dev.verify_v2 and main.verify_v2  # M19: bật mặc định trong answer.yaml
+    assert dev.behaviour_dump() == main.behaviour_dump()  # đúng cấu hình đã đo trên dev
 
 
 @pytest.mark.parametrize(
