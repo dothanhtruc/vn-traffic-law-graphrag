@@ -56,6 +56,9 @@ data/answer/retrieval/
 # M14: hard negative, log chọn checkpoint (artifact → GitHub Release)
 data/train/
 
+# M15: cache phát lại, đánh giá của người xem, số đo demo
+data/demo/
+
 # M19: câu người viết; phần khoá không bao giờ commit trước lượt đo cuối
 data/qa/human/*.html
 data/qa/human/cau_*

@@ -154,6 +154,8 @@ limitations:
      start: "**Hạn chế**: 81% câu dev do Claude sửa", end: "không báo cáo như kết quả chính."}
   - {module: M13, title: Chỉnh trên dev, source: doc_m13c, section: "## Hạn chế"}
   - {module: M14, title: Fine-tune, source: doc_m14, section: "## 6. Hạn chế phải nêu"}
+  - {module: M15, title: Demo, source: claude_md,
+     start: "**Hạn chế demo (M15)**"}
   - {module: LLM, title: Model tự host, source: claude_md,
      start: "Hạn chế ghi trong đồ án: model mở"}
 

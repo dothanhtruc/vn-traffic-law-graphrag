@@ -1,0 +1,37 @@
+# M15: demo Gradio (app/app.py). Không thuộc cấu hình đánh giá (không vào prompt_hash).
+config: G
+compare_config: B0            # khung so sánh "không RAG", luôn dán nhãn (người dùng chọn 30/11/2026)
+budget_profile: shared        # đi với gpu.sh serve qwen3-14b-awq-shared
+data_cutoff: 2026-11-03       # mốc chốt dữ liệu (CLAUDE.md mục 1)
+utc_offset_h: 7               # "hôm nay" theo giờ Việt Nam, không theo giờ máy thuê
+min_question_chars: 5
+max_question_chars: 500
+max_comment_chars: 500
+history: 5                    # số câu cũ giữ trong phiên trình duyệt
+port: 7860                    # tunnel.sh --demo
+llm_timeout_s: 120            # demo không chờ 300 s × 6 lượt như job đánh giá
+llm_max_retries: 1
+
+cache: data/demo/answer_cache.jsonl      # chỉ câu mẫu (chế độ --replay)
+feedback: data/demo/feedback.jsonl       # chỉ khi người xem bấm đánh giá
+runs: data/demo/runs.jsonl               # --bench
+
+# Dòng của amendment_todo.csv nghĩa là text của unit chưa cập nhật ⇒ cảnh báo khi câu trả lời trích nó.
+stale_reasons: [ngoai_danh_muc, nhan_khong_khop]
+stale_doc_reasons: [thay_the_mot_phan]   # dòng không nêu unit ⇒ cảnh báo mọi trích dẫn của văn bản
+
+graph: {max_nodes: 24}
+
+# Câu mẫu do Claude viết mới cho M15 (không lấy từ data/qa/test.jsonl; tests/demo kiểm gần trùng).
+# Chưa xem câu trả lời của hệ thống khi viết; kết quả mọi câu (kể cả sai) ghi trong docs/m15_demo.md.
+samples:
+  - {id: muc_phat, group: Mức phạt, question: "Đi xe máy chở theo hai người lớn ngồi phía sau thì bị xử phạt thế nào?"}
+  - {id: tru_diem, group: Trừ điểm, question: "Tài xế ô tô con vừa lái vừa cầm điện thoại nghe gọi có bị trừ điểm bằng lái không, trừ mấy điểm?"}
+  - {id: tre_em_truoc, group: Trước mốc 15/08/2026, question: "Chở trẻ 6 tuổi bằng ô tô mà không dùng ghế an toàn cho trẻ thì tài xế bị phạt thế nào?", as_of: 2026-03-01}
+  - {id: tre_em_sau, group: Sau mốc 15/08/2026, question: "Chở trẻ 6 tuổi bằng ô tô mà không dùng ghế an toàn cho trẻ thì tài xế bị phạt thế nào?", as_of: 2026-09-01}
+  - {id: ngay_trong_cau, group: Ngày nêu trong câu, question: "Vào ngày 10/02/2025, cơ quan nào tổ chức sát hạch lái xe ô tô?"}
+  - {id: dinh_nghia, group: Định nghĩa, question: "Luật hiểu thế nào là xe máy chuyên dùng?"}
+  - {id: da_buoc, group: Đa bước, question: "Hết sạch điểm giấy phép lái xe thì phải làm gì để được lái lại, và bài kiểm tra do ai tổ chức?"}
+  - {id: so_sanh, group: So sánh, question: "Vượt đèn đỏ thì lái xe máy và lái ô tô bị phạt tiền chênh nhau thế nào?"}
+  - {id: loi_thoi, group: Khoản có thể lỗi thời, question: "Nhà nước quản lý quỹ đất dành cho đường bộ và hành lang an toàn đường bộ như thế nào?"}
+  - {id: ngoai_pham_vi, group: Ngoài phạm vi, question: "Đi máy bay nội địa được mang tối đa bao nhiêu ký hành lý xách tay?"}
