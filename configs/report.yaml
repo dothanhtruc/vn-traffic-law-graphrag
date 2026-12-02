@@ -3,7 +3,7 @@
 
 out_dir: reports            # báo cáo ghi vào <out_dir>/<run_id>/
 run_id: m19-test            # run test chính thức (M19: = m14-test + hậu kiểm v2, 02/12/2026)
-run_release: chưa đăng     # Release chứa results/{run_id} (m14-test: m14-finetune-v1)
+run_release: m19-final-v1  # Release chứa results/{run_id} (m14-test: m14-finetune-v1)
 human_run: m14-test        # chấm tay 100 câu G làm trên câu trả lời của run này
 variance_run: m13-test-v2   # dao động seed + kiểm định judge (m14-test không đo lại)
 dev_run: m14-dev            # tập dev (G vs A3, M14)
