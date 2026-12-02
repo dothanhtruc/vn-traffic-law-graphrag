@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from trafficlaw.graph.store import BaseGraphStore
 from trafficlaw.retrieval.catalog import ChunkCatalog
-from trafficlaw.retrieval.retrieve import RetrievalResult
+from trafficlaw.retrieval.retrieve import RetrievalResult, SourceInfo
 from trafficlaw.verify.citations import CitableSource, doc_label, unit_label
 from trafficlaw.verify.numbers import NumberFact, SourceText
 
@@ -45,6 +45,10 @@ class ContextConfig(BaseModel):
     """Nguồn bổ sung qua DAN_CHIEU chỉ khi **seed dẫn chiếu tới nó** (``references_from``) — bỏ
     chiều vào (vd các Khoản thẩm quyền xử phạt liệt kê hàng chục điểm); chiều ngược của chế tài
     đã có qua BI_XU_PHAT/BI_TRU_DIEM."""
+    extra_by_seed_rank: bool = False
+    """M18: nhận cả chunk mà BM25/vector **cũng** tìm ra (trước đây bị loại vì không "chỉ đến từ đồ
+    thị"), xếp theo hạng của seed trong top trước, rồi loại cạnh, điểm rerank; áp cho **mọi** loại
+    câu. Tắt ⇒ hành vi M12 (và không vào ``prompt_hash``)."""
     token_budget: int = 6000
     """Ngân sách cho phần nguồn (hồ sơ 16k); bảng con số giới hạn riêng (``numbers``)."""
     token_budget_shared: int = 4000
@@ -133,16 +137,18 @@ def pick_graph_extras(
 ) -> list[tuple[str, str]]:
     """(chunk_id, loại cạnh) bổ sung từ đồ thị theo thứ tự ưu tiên."""
     qtype = result.analysis.question_type
-    if cfg.max_graph_extra <= 0 or qtype not in cfg.graph_extra_types:
+    by_seed = cfg.extra_by_seed_rank
+    if cfg.max_graph_extra <= 0 or (not by_seed and qtype not in cfg.graph_extra_types):
         return []
     top = {h.chunk_id for h in result.hits}
+    seed_rank = {h.chunk_id: h.rank for h in result.hits}
     prio = {t: i for i, t in enumerate(cfg.graph_edge_priority)}
     refs: dict[str, set[str]] = {}
     cands = []
     for pos, p in enumerate(result.pool):
-        if p.chunk_id in top or not _graph_only(p.sources):
+        if p.chunk_id in top or not (by_seed or _graph_only(p.sources)):
             continue
-        seeds = [s for s in p.sources if s.seed in top]
+        seeds = [s for s in p.sources if s.source == "graph" and s.seed in top]
         if cfg.dan_chieu_outgoing_only:
             seeds = [
                 s
@@ -167,9 +173,14 @@ def pick_graph_extras(
             ch = catalog.get(p.chunk_id)
             if not ch.covers(result.as_of) or store.version_at(ch.unit_id, result.as_of) is None:
                 continue
-        best = min(seeds, key=lambda s: prio.get(str(s.edge_type), len(prio)))
         score = p.rerank_score if p.rerank_score is not None else float("-inf")
-        cands.append((prio.get(str(best.edge_type), len(prio)), -score, pos, p.chunk_id, best))
+
+        def key(s: SourceInfo) -> tuple[int, int]:
+            r = seed_rank[str(s.seed)] if by_seed else 0
+            return r, prio.get(str(s.edge_type), len(prio))
+
+        best = min(seeds, key=key)
+        cands.append((key(best), -score, pos, p.chunk_id, best))
     cands.sort(key=lambda x: x[:3])
     return [(c[3], str(c[4].edge_type)) for c in cands[: cfg.max_graph_extra]]
 

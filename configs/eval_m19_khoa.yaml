@@ -1,0 +1,47 @@
+# M19: phần KHOÁ do người viết (data/qa/human/khoa.jsonl, chỉ có sau `human_questions import --unlock`).
+# Đo MỘT lần, sau khi cấu hình đã chốt. G (fine-tune + verify2) so với A3 (model gốc), B3 (hybrid +
+# rerank gốc, không đồ thị), B0 (không RAG). Kế hoạch ghi trước: docs/m19_final_plan.md.
+run_id: m19-khoa
+test: data/qa/human/khoa.jsonl
+subsets: null
+drafts: null
+results_dir: results
+seed: 42
+today: 2026-11-03
+
+generate:
+  G: full
+  A3: full
+  B3: full
+  B0: full
+
+retrieve:
+  configs: [G, A3, B3]
+  set: full
+
+judge:
+  model_id: mistral-small-3.2
+  prompt: judge
+  configs: [G, A3, B3, B0]
+  subset: full
+  max_output_tokens: 1024
+  output_tokens_estimate: 250
+
+variance:
+  config: G
+  subset: full
+  seeds: []
+
+judge_check:
+  n: 0
+  seed_key: m19_khoa_judge_check
+  config: G
+
+stats:
+  bootstrap: 1000
+  seed: 42
+  compare_to: G
+  wilcoxon_zero: pratt
+  multiple: holm
+
+output_tokens_estimate: 350

@@ -36,6 +36,7 @@ from trafficlaw.graph.store import BaseGraphStore
 CitationStatus = Literal[
     "ok",
     "ok_bang_so",
+    "ok_cap_nguon",
     "het_hieu_luc_khong_loc",
     "sai_dinh_dang",
     "nguon_ngoai_ngu_canh",
@@ -44,7 +45,7 @@ CitationStatus = Literal[
     "van_ban_khong_ro",
     "khong_ton_tai",
 ]
-VALID_STATUSES = ("ok", "ok_bang_so", "het_hieu_luc_khong_loc")
+VALID_STATUSES = ("ok", "ok_bang_so", "ok_cap_nguon", "het_hieu_luc_khong_loc")
 
 
 class Citation(BaseModel):
